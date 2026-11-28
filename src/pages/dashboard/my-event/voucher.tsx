@@ -322,7 +322,7 @@ const VoucherPage = () => {
     try {
       const token = Cookies.get("token");
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      
+
       if (formData.id) {
         await axios.put(`${config.wsUrl}vouchers/${formData.slug_url || formData.id}`, payload, { headers });
         notifications.show({ title: t("common.success"), message: t("voucher.updateSuccess"), color: "green" });
@@ -371,28 +371,28 @@ const VoucherPage = () => {
   const sortedVouchers = useMemo(() => {
     let result = [...vouchers];
 
-    // Frontend Filtering for better UX
+
     if (searchTerm || eventFilter !== "all" || typeFilter !== "all" || statusFilter !== "all" || moduleFilter !== "all") {
       result = result.filter((v) => {
-        // Search Filter (Code and Event Name)
-        const matchesSearch = !searchTerm || 
-          v.code.toLowerCase().includes(searchTerm.toLowerCase()) || 
+
+        const matchesSearch = !searchTerm ||
+          v.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
           (v.event?.name || "").toLowerCase().includes(searchTerm.toLowerCase());
-        
-        // Event Filter
+
+
         const matchesEvent = eventFilter === "all" || v.event_id?.toString() === eventFilter;
-        
-        // Type Filter
+
+
         const matchesType = typeFilter === "all" || v.type === typeFilter;
-        
-        // Status Filter (Calculated status)
+
+
         let matchesStatus = true;
         if (statusFilter !== "all") {
           const now = moment();
           const startDate = moment(v.date_start);
           const endDate = moment(v.date_end);
           const sysStat = v.status === 1 ? "Aktif" : "Nonaktif";
-          
+
           let bStat = "Aktif";
           if (now.isBefore(startDate)) bStat = "Belum Mulai";
           else if (now.isAfter(endDate)) bStat = "Kadaluarsa";
@@ -406,8 +406,8 @@ const VoucherPage = () => {
         }
 
         // Module Filter
-        const matchesModule = moduleFilter === "all" || 
-          (moduleFilter === "1" && !!v.event_id && !v.product_id) || 
+        const matchesModule = moduleFilter === "all" ||
+          (moduleFilter === "1" && !!v.event_id && !v.product_id) ||
           (moduleFilter === "2" && !!v.product_id) ||
           (v.module_id?.toString() === moduleFilter);
 
@@ -529,12 +529,12 @@ const VoucherPage = () => {
       <Card withBorder p="md" radius="md" shadow="sm">
         <div className="overflow-x-auto">
           <Flex gap="md" align="center" justify="flex-end" wrap="nowrap" style={{ minWidth: 'max-content' }}>
-          <TextInput className="shrink-0" placeholder={t("voucher.searchCode")} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} style={{ width: 200 }} leftSection={<FontAwesomeIcon icon={faSearch} size="xs" />} />
-          <Select className="shrink-0" placeholder={t("voucher.allModules")} value={moduleFilter} onChange={(v) => setModuleFilter(v || "all")} data={[{ value: "all", label: t("voucher.allModules") }, { value: "1", label: "Event" }, { value: "2", label: "Produk" }]} style={{ width: 130 }} />
-          <Select className="shrink-0" placeholder={t("voucher.allEvents")} value={eventFilter} onChange={(v) => setEventFilter(v || "all")} data={[{ value: "all", label: t("voucher.allEvents") }, ...events.map(e => ({ value: e.id.toString(), label: e.name }))]} style={{ width: 160 }} />
-          <Select className="shrink-0" placeholder={t("voucher.allTypes")} value={typeFilter} onChange={(v) => setTypeFilter(v || "all")} data={[{ value: "all", label: t("voucher.allTypes") }, { value: "persentase", label: t("voucher.percentage") }, { value: "nominal", label: t("voucher.nominal") }]} style={{ width: 130 }} />
-          <Select className="shrink-0" placeholder={t("voucher.allStatus")} value={statusFilter} onChange={(v) => setStatusFilter(v || "all")} data={[{ value: "all", label: t("voucher.allStatus") }, { value: "active", label: t("common.active") }, { value: "inactive", label: t("common.inactive") }, { value: "expired", label: t("voucher.expired") }]} style={{ width: 130 }} />
-          <Button className="shrink-0" variant="filled" color="green" radius="md" leftSection={<FontAwesomeIcon icon={faFileExcel} />} onClick={handleExport} disabled={sortedVouchers.length === 0}>{t("voucher.export")}</Button>
+            <TextInput className="shrink-0" placeholder={t("voucher.searchCode")} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} style={{ width: 200 }} leftSection={<FontAwesomeIcon icon={faSearch} size="xs" />} />
+            <Select className="shrink-0" placeholder={t("voucher.allModules")} value={moduleFilter} onChange={(v) => setModuleFilter(v || "all")} data={[{ value: "all", label: t("voucher.allModules") }, { value: "1", label: "Event" }, { value: "2", label: "Produk" }]} style={{ width: 130 }} />
+            <Select className="shrink-0" placeholder={t("voucher.allEvents")} value={eventFilter} onChange={(v) => setEventFilter(v || "all")} data={[{ value: "all", label: t("voucher.allEvents") }, ...events.map(e => ({ value: e.id.toString(), label: e.name }))]} style={{ width: 160 }} />
+            <Select className="shrink-0" placeholder={t("voucher.allTypes")} value={typeFilter} onChange={(v) => setTypeFilter(v || "all")} data={[{ value: "all", label: t("voucher.allTypes") }, { value: "persentase", label: t("voucher.percentage") }, { value: "nominal", label: t("voucher.nominal") }]} style={{ width: 130 }} />
+            <Select className="shrink-0" placeholder={t("voucher.allStatus")} value={statusFilter} onChange={(v) => setStatusFilter(v || "all")} data={[{ value: "all", label: t("voucher.allStatus") }, { value: "active", label: t("common.active") }, { value: "inactive", label: t("common.inactive") }, { value: "expired", label: t("voucher.expired") }]} style={{ width: 130 }} />
+            <Button className="shrink-0" variant="filled" color="green" radius="md" leftSection={<FontAwesomeIcon icon={faFileExcel} />} onClick={handleExport} disabled={sortedVouchers.length === 0}>{t("voucher.export")}</Button>
           </Flex>
         </div>
       </Card>
@@ -657,7 +657,6 @@ const VoucherPage = () => {
           </Stack>
         </Card>
 
-        {/* Floating Footer - Fixed to Viewport Bottom (Edge-to-Edge) */}
         <Box
           className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-light-grey px-5 md:px-8 py-4 shadow-[0_-10px_20px_rgba(0,0,0,0.08)]"
         >
