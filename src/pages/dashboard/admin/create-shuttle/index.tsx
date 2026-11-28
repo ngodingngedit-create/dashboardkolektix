@@ -273,6 +273,15 @@ export default function AdminCreateShuttle() {
     setShowForm(true);
   };
 
+  const normalizeDateInput = (value: unknown): string => {
+    if (typeof value !== "string" || !value) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value.substring(0, 10);
+    const pad = (part: number) => String(part).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  };
+
   const parseShuttleDetail = (item: any): { days: OperationDay[]; tickets: ShuttleTicket[] } => {
     const days: OperationDay[] = [];
     const tickets: ShuttleTicket[] = [];
@@ -298,9 +307,9 @@ export default function AdminCreateShuttle() {
                       }))
                     : [],
                   trip_status_id: String(t.trip_status_id || "1"),
-                  ticket_start_date: t.ticket_start_date ? t.ticket_start_date.substring(0, 10) : "",
+                  ticket_start_date: normalizeDateInput(t.ticket_start_date),
                   ticket_start_time: t.ticket_start_time || "08:00",
-                  ticket_end_date: t.ticket_end_date ? t.ticket_end_date.substring(0, 10) : "",
+                  ticket_end_date: normalizeDateInput(t.ticket_end_date),
                   ticket_end_time: t.ticket_end_time || "23:59",
                   route_id: t.route_id || 1,
                   ticket_category: t.ticket_category || (t.available_seat_number ? "Seated" : "Festival"),
@@ -359,9 +368,9 @@ export default function AdminCreateShuttle() {
           name: item.name || "",
           description: item.description || "",
           terms: item.terms || "",
-          start_date: item.start_date ? item.start_date.substring(0, 10) : "",
+          start_date: normalizeDateInput(item.start_date),
           start_time: item.start_time || "08:00:00",
-          end_date: item.end_date ? item.end_date.substring(0, 10) : "",
+          end_date: normalizeDateInput(item.end_date),
           end_time: item.end_time || "12:00:00",
           is_active: item.is_active ?? 1,
           payment_method_custom: item.payment_method_custom || "",
