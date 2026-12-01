@@ -1805,6 +1805,13 @@ const sidebarData: SidebarData = [
         link: "/dashboard/admin/routebus",
         role: "Admin",
       },
+      {
+        id: 1,
+        name: "Report Penjualan",
+        iconify: "carbon:report",
+        link: "/dashboard/admin/shuttle-sales-report",
+        role: "Admin",
+      },
     ],
   },
 
@@ -2173,6 +2180,7 @@ const menuLabelKeys: Record<string, string> = {
   "Create Event Shuttle": "menu.createEventShuttle",
   "List Bus": "menu.listBus",
   "List Route": "menu.listRoute",
+  "Report Penjualan": "menu.salesReport",
   "Event Saya": "menu.myEvents",
   "Check In Event": "menu.checkInEvent",
   "Check In Report": "menu.checkInReport",
