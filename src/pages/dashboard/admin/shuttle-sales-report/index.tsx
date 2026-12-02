@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react/dist/iconify.js";
 import * as XLSX from "xlsx";
 import moment from "moment";
+import styles from "./styles.module.css";
 
 type CreatorOption = { value: string; label: string };
 
@@ -234,7 +235,7 @@ export default function ShuttleSalesReport() {
           </Box>
         )}
         <Box p="md" style={{ backgroundColor: "white", border: "1px solid #e9ecef", borderRadius: 8 }}>
-          <Flex gap="sm" align="flex-end" wrap="wrap" mb="md">
+          <Flex gap="sm" align="flex-end" wrap="wrap" mb="md" className={styles.filters}>
             <Select
               label="Pilih Creator"
               placeholder={loadingCreators ? "Memuat creator..." : "Cari creator..."}
@@ -292,7 +293,7 @@ export default function ShuttleSalesReport() {
                     {pageOrders.map((order, index) => (
                       <tr key={String(order.id ?? getInvoice(order) ?? (page - 1) * perPage + index)} style={{ borderBottom: "1px solid #f0f0f0" }} onMouseEnter={(event) => { event.currentTarget.style.backgroundColor = "#f8fafd"; }} onMouseLeave={(event) => { event.currentTarget.style.backgroundColor = ""; }}>
                         <td style={{ padding: "12px", textAlign: "center", whiteSpace: "nowrap" }}><Text size="sm" c="dimmed">{(page - 1) * perPage + index + 1}</Text></td>
-                        <td style={{ padding: "12px", whiteSpace: "nowrap" }}><Text size="sm" fw={600}>{formatValue(getInvoice(order))}</Text></td>
+                        <td style={{ padding: "12px", whiteSpace: "nowrap" }}><a href={`https://kolektix.com/shuttle-invoice/${encodeURIComponent(String(getInvoice(order) ?? ""))}`} style={{ color: "#0b387c", fontWeight: 600, textDecoration: "none" }}>{formatValue(getInvoice(order))}</a></td>
                         <td style={{ padding: "12px", whiteSpace: "nowrap" }}><Text size="sm">{formatDate(getOrderDate(order))}</Text></td>
                         <td style={{ padding: "12px", whiteSpace: "nowrap" }}><Text size="sm">{formatValue(getCustomer(order))}</Text></td>
                         <td style={{ padding: "12px", whiteSpace: "nowrap" }}><Text size="sm" c="dimmed">{formatValue(getEmail(order))}</Text></td>

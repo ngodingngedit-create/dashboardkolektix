@@ -1,0 +1,17 @@
+.filters {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 48em) {
+  .filters {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filters > * {
+    flex-shrink: 0;
+  }
+}

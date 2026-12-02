@@ -455,7 +455,6 @@ const TicketOTS = () => {
     const tickets = event.has_event_ticket || [];
 
     const formattedTickets: TicketProps[] = tickets
-      .filter((ticket: any) => ticket.is_ots === 1)
       .map((ticket: any) => ({
         id: ticket.id,
         event_id: ticket.event_id?.toString() || "",
