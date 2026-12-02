@@ -1,5 +1,5 @@
 import CreateMerchandiseAdmin from "@/components/CreateMerchandiseAdmin";
-import { Delete, Post } from "@/utils/REST";
+import { Post } from "@/utils/REST";
 import { NumberFormatter, Button as ButtonM, Title, Flex, ActionIcon, Group, Select, Modal, Tooltip, Text, Badge, Avatar, Paper, Stack } from "@mantine/core";
 import { Input } from "@nextui-org/react";
 import React, { useEffect, useMemo, useState } from "react";
@@ -174,22 +174,6 @@ const Merch: React.FC = () => {
     } finally {
       setLoading((prev) => prev.filter((s) => s !== "toggle-status"));
     }
-  };
-
-  const handleDelete = (id: number) => {
-    const item = merchList.find((p) => p.id === id);
-    modals.openConfirmModal({
-      centered: true,
-      title: t("admin.merchandise.index.confirm.deleteTitle"),
-      children: t("admin.merchandise.index.confirm.delete", { name: item?.product_name || t("admin.merchandise.index.confirm.deleteFallback") }),
-      labels: { confirm: t("common.delete"), cancel: t("common.cancel") },
-      confirmProps: { color: 'red' },
-      onConfirm: () => {
-        Delete(`product/${id}`, { admin_override: true })
-          .then(() => setMerchList((prev) => prev.filter((e) => e.id !== id)))
-          .catch(console.error);
-      },
-    });
   };
 
   const openCreateModal = (slug?: string) => {
@@ -368,9 +352,6 @@ const Merch: React.FC = () => {
                           </ActionIcon>
                           <ActionIcon variant="filled" color="indigo" onClick={() => openCreateModal(safeSlug)} size="sm">
                             <Icon icon="ph:pencil-simple" />
-                          </ActionIcon>
-                          <ActionIcon variant="filled" color="red" onClick={() => handleDelete(item.id)} size="sm">
-                            <Icon icon="ph:trash" />
                           </ActionIcon>
                         </Group>
                       </td>

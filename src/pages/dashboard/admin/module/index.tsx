@@ -172,22 +172,6 @@ export default function KelolaModule() {
     setIsFormVisible(true);
   };
 
-  const handleDelete = async (module: ModuleProps) => {
-    if (!confirm(t("admin.module.index.confirm.delete", { name: module.module_name || "" }))) return;
-    await fetch({
-      url: `modules/${module.id}`,
-      method: "DELETE",
-      data: {},
-      before: () => setLoading.append("delete"),
-      success: () => {
-        notifications.show({ title: t("common.success"), message: t("admin.module.index.toast.deleted"), color: "green" });
-        getData();
-      },
-      error: (error) => notifications.show({ title: t("common.failed"), message: error.message || t("admin.module.index.toast.deleteFailed"), color: "red" }),
-      complete: () => setLoading.filter((e) => e !== "delete"),
-    });
-  };
-
   const handleFormSubmit = async (values: typeof form.values) => {
     const formData = {
       module_name: values.module_name,
@@ -432,11 +416,6 @@ export default function KelolaModule() {
                         <Tooltip label={t("admin.module.index.edit.module")} withArrow>
                           <ActionIcon variant="filled" color="indigo" onClick={() => handleEditClick(item)} size="sm">
                             <Icon icon="ph:pencil-simple" className="text-lg" />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label={t("admin.module.index.hapus")} withArrow>
-                          <ActionIcon variant="filled" color="red" onClick={() => handleDelete(item)} size="sm">
-                            <Icon icon="ph:trash" className="text-lg" />
                           </ActionIcon>
                         </Tooltip>
                       </Flex>

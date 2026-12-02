@@ -118,26 +118,6 @@ export default function KelolaRole() {
     setIsFormVisible(true);
   };
 
-  const handleDelete = async (role: any) => {
-    if (role.id <= 4) {
-      notifications.show({ title: t("admin.role.index.notDeletableTitle"), message: t("admin.role.index.notDeletableMessage"), color: "yellow" });
-      return;
-    }
-    if (!confirm(t("admin.role.index.confirm.delete", { name: role.name || "" }))) return;
-    await fetch({
-      url: `role/${role.id}`,
-      method: "DELETE",
-      data: {},
-      before: () => setLoading.append("delete"),
-      success: () => {
-        notifications.show({ title: t("common.success"), message: t("admin.role.index.toast.deleted"), color: "green" });
-        getData();
-      },
-      error: () => notifications.show({ title: t("common.failed"), message: t("admin.role.index.toast.deleteFailed"), color: "red" }),
-      complete: () => setLoading.filter((e) => e !== "delete"),
-    });
-  };
-
   const handleFormSubmit = async (values: typeof form.values) => {
     const url = isEditMode ? `role/${selectedRole?.id}` : "role";
     const method = isEditMode ? "PUT" : "POST";
@@ -349,11 +329,6 @@ export default function KelolaRole() {
                         <Tooltip label={t("admin.role.index.edit.role")} withArrow>
                           <ActionIcon variant="filled" color="indigo" onClick={() => handleEditClick(item)} size="sm">
                             <Icon icon="ph:pencil-simple" className="text-lg" />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label={t("admin.role.index.hapus")} withArrow>
-                          <ActionIcon variant="filled" color="red" onClick={() => handleDelete(item)} size="sm" disabled={item.id <= 4}>
-                            <Icon icon="ph:trash" className="text-lg" />
                           </ActionIcon>
                         </Tooltip>
                       </Flex>

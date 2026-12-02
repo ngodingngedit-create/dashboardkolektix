@@ -1,4 +1,4 @@
-import { Delete, Get, Post, Put } from "@/utils/REST";
+import { Get, Post, Put } from "@/utils/REST";
 import {
   Card, Flex, ActionIcon, Group, Modal, Select, NumberInput,
   Tooltip, Text, Badge, Pagination as PaginationM,
@@ -145,37 +145,6 @@ export default function AdminSliderManagement() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleDelete = (id: number) => {
-    const item = data.find(v => v.id === id);
-    const itemName = item?.name || t("admin.slider.index.confirm.deleteFallback");
-
-    modals.openConfirmModal({
-      centered: true,
-      title: t("admin.slider.index.confirm.deleteTitle"),
-      children: t("admin.slider.index.confirm.delete", { name: itemName }),
-      labels: { confirm: t("common.delete"), cancel: t("common.cancel") },
-      confirmProps: { color: 'red' },
-      onConfirm: async () => {
-        try {
-          await Delete(`slider/${id}`, { admin_override: true });
-          notifications.show({
-            title: t("common.success"),
-            message: t("admin.slider.index.toast.deleted"),
-            color: "green",
-          });
-          fetchData();
-        } catch (err) {
-          console.error(err);
-          notifications.show({
-            title: t("common.failed"),
-            message: t("admin.slider.index.toast.deleteFailed"),
-            color: "red",
-          });
-        }
-      },
-    });
   };
 
   const resetForm = () => {
@@ -407,11 +376,6 @@ export default function AdminSliderManagement() {
                           <Tooltip label={t("admin.slider.index.edit.slider")}>
                             <ActionIcon variant="filled" color="indigo" onClick={() => handleOpenEdit(item)} size="sm">
                               <Icon icon="ph:pencil-simple" />
-                            </ActionIcon>
-                          </Tooltip>
-                          <Tooltip label={t("admin.slider.index.hapus.slider")}>
-                            <ActionIcon variant="filled" color="red" onClick={() => handleDelete(item.id!)} size="sm">
-                              <Icon icon="ph:trash" />
                             </ActionIcon>
                           </Tooltip>
                         </Group>
