@@ -1897,7 +1897,7 @@ const Merch = () => {
         status: (
           <Box style={{ display: 'flex', justifyContent: 'center' }}>
             <Badge
-              color={transactionStatus?.find((z) => z.id == transaction.transaction_status_id)?.bgcolor || "gray"}
+              color={transactionStatus?.find((z) => z.id == transaction.transaction_status_id)?.name?.toLowerCase().includes("refund") ? "orange" : transactionStatus?.find((z) => z.id == transaction.transaction_status_id)?.bgcolor || "gray"}
               variant="filled"
               style={{ minWidth: 100 }}
             >

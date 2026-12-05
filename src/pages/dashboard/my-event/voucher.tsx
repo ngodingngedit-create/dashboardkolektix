@@ -645,12 +645,18 @@ const VoucherPage = () => {
               ) : (
                 <Select label={t("voucher.productLabel")} data={products.map(p => ({ value: p.id.toString(), label: p.product_name || p.name }))} value={formData.product_id} onChange={v => setFormData({ ...formData, product_id: v || "" })} required />
               )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <TextInput label={t("voucher.codeLabel")} value={formData.code} onChange={e => setFormData({ ...formData, code: e.target.value.toUpperCase() })} required />
               <Select label={t("voucher.typeLabel")} data={[{ value: "persentase", label: t("voucher.percentLabel") }, { value: "nominal", label: t("voucher.nominalLabel") }]} value={formData.type} onChange={v => setFormData({ ...formData, type: v as any })} />
-              <NumberInput label={t("voucher.discountLabel")} value={formData.discount} onChange={v => setFormData({ ...formData, discount: Number(v) })} required />
+              <NumberInput label={t("voucher.discountLabel")} value={formData.discount} onChange={v => setFormData({ ...formData, discount: Number(v) })} prefix={formData.type === "nominal" ? "Rp " : undefined} suffix={formData.type === "persentase" ? "%" : undefined} required />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <TextInput label={t("voucher.startLabel")} type="date" value={formData.date_start} onChange={e => setFormData({ ...formData, date_start: e.target.value })} />
               <TextInput label={t("voucher.endLabel")} type="date" value={formData.date_end} onChange={e => setFormData({ ...formData, date_end: e.target.value })} />
               <NumberInput label={t("voucher.quotaLabel")} value={formData.max_use} onChange={v => setFormData({ ...formData, max_use: Number(v) })} />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <NumberInput label={t("voucher.stockLabel")} value={formData.stock} onChange={v => setFormData({ ...formData, stock: Number(v) })} />
               <Select label={t("common.status")} data={[{ value: "1", label: t("common.active") }, { value: "0", label: t("common.inactive") }]} value={formData.status.toString()} onChange={v => setFormData({ ...formData, status: parseInt(v || "1") })} />
             </div>

@@ -452,7 +452,7 @@ const TicketOTS = () => {
     setIsLoading(true);
     setEventData(event);
 
-    const tickets = event.has_event_ticket || [];
+    const tickets = (event.has_event_ticket || []).filter((ticket: any) => Number(ticket.is_ots) === 1);
 
     const formattedTickets: TicketProps[] = tickets
       .map((ticket: any) => ({
@@ -747,6 +747,19 @@ const TicketOTS = () => {
     });
   }, [currentTransactions, filterValue, sortBy, sortDir]);
 
+  const paymentTotals = useMemo(() => {
+    return filteredTransactions.reduce(
+      (totals, transaction) => {
+        if (Number(transaction.transaction_status_id) !== 2) return totals;
+        const method = resolvePaymentMethodLabel(transaction);
+        if (method === "QRIS") totals.qris += parseNumber(transaction.total_price);
+        if (method === "Cash") totals.cash += parseNumber(transaction.total_price);
+        return totals;
+      },
+      { qris: 0, cash: 0 }
+    );
+  }, [filteredTransactions]);
+
   const pages = Math.ceil(filteredTransactions.length / ROWS_PER_PAGE);
   const items = useMemo(() => {
     const start = (page - 1) * ROWS_PER_PAGE;
@@ -921,8 +934,8 @@ const TicketOTS = () => {
                       <div className="flex flex-col">
                         <span className="font-medium">{event.name}</span>
                         <span className="text-xs text-gray-500">{moment(event.start_date).format("DD MMM YYYY")}</span>
-                        <span className={`text-xs mt-1 ${(event.has_event_ticket || []).filter((t: any) => t.is_ots === 1).length > 0 ? "text-green-600" : "text-yellow-600"}`}>
-                          {(event.has_event_ticket || []).filter((t: any) => t.is_ots === 1).length || 0} tiket OTS
+                        <span className={`text-xs mt-1 ${(event.has_event_ticket || []).filter((t: any) => Number(t.is_ots) === 1).length > 0 ? "text-green-600" : "text-yellow-600"}`}>
+                          {(event.has_event_ticket || []).filter((t: any) => Number(t.is_ots) === 1).length || 0} tiket OTS
                         </span>
                       </div>
                     </SelectItem>
@@ -933,7 +946,7 @@ const TicketOTS = () => {
 
             {eventData && (
               <div className="lg:col-span-8">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <Card shadow="sm" padding="sm" radius="md" withBorder className="h-full">
                     <div className="flex items-center gap-2 sm:gap-3">
                       <div className="p-1 sm:p-2 bg-green-100 rounded-lg shrink-0">
@@ -941,7 +954,7 @@ const TicketOTS = () => {
                       </div>
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm text-gray-500 truncate">Total OTS</p>
-                        <p className="font-bold text-lg sm:text-xl truncate">Rp{otsStats.totalOts.toLocaleString("id-ID")}</p>
+                        <p className="font-bold text-lg sm:text-xl truncate">{formatRupiah(paymentTotals.qris + paymentTotals.cash)}</p>
                       </div>
                     </div>
                   </Card>
@@ -957,6 +970,30 @@ const TicketOTS = () => {
                         <p className="text-xs text-gray-500 mt-0.5 truncate">
                           Check-In: {otsStats.checkedInEtickets} / {otsStats.totalEtickets} Tiket
                         </p>
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card shadow="sm" padding="sm" radius="md" withBorder className="h-full">
+                    <div className="flex items-center gap-2 sm:gap-3">
+                      <div className="p-1 sm:p-2 bg-purple-100 rounded-lg shrink-0">
+                        <FontAwesomeIcon icon={faQrcode} className="text-purple-600 text-base sm:text-lg" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm text-gray-500 truncate">Total QRIS</p>
+                        <p className="font-bold text-lg sm:text-xl truncate">{formatRupiah(paymentTotals.qris)}</p>
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card shadow="sm" padding="sm" radius="md" withBorder className="h-full">
+                    <div className="flex items-center gap-2 sm:gap-3">
+                      <div className="p-1 sm:p-2 bg-amber-100 rounded-lg shrink-0">
+                        <FontAwesomeIcon icon={faReceipt} className="text-amber-600 text-base sm:text-lg" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm text-gray-500 truncate">Total Cash</p>
+                        <p className="font-bold text-lg sm:text-xl truncate">{formatRupiah(paymentTotals.cash)}</p>
                       </div>
                     </div>
                   </Card>

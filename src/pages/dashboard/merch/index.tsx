@@ -1178,6 +1178,7 @@ const Merch: React.FC = () => {
    * FILTER & SEARCH STATE
    */
   const [search, setSearch] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"card" | "table">("card");
 
   // Fungsi untuk mendapatkan SKU produk
   const getProductSku = (item: MerchListResponse): string => {
@@ -1346,6 +1347,7 @@ const Merch: React.FC = () => {
                   {!loading2 ? (
                     filtered.length > 0 ? (
                       <>
+                        {viewMode === "card" ? (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 content-center md:justify-items-start justify-items-center gap-x-6 gap-y-10 my-5 px-5">
                           {filtered.map((item: MerchListResponse) => {
                             const image = item.product_image?.[0]?.image_url;
@@ -1404,6 +1406,56 @@ const Merch: React.FC = () => {
                             );
                           })}
                         </div>
+                        ) : (
+                          <div className="my-5 overflow-x-auto px-5">
+                            <table className="w-full min-w-[760px] border-collapse bg-white text-left text-sm">
+                              <thead>
+                                <tr className="border-b border-primary-light-200 text-grey">
+                                  <th className="px-4 py-3 font-semibold">Produk</th>
+                                  <th className="px-4 py-3 font-semibold">SKU</th>
+                                  <th className="px-4 py-3 font-semibold">Harga</th>
+                                  <th className="px-4 py-3 font-semibold">{t("merch.stock")}</th>
+                                  <th className="px-4 py-3 font-semibold">{t("common.status")}</th>
+                                  <th className="px-4 py-3 font-semibold">Aksi</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {filtered.map((item: MerchListResponse) => {
+                                  const price = Number(item.product_varian?.[0]?.price ?? item.price ?? 0) || 0;
+                                  const stock = item.product_varian?.length ? _.sumBy(item.product_varian, "stock_qty") : item.qty;
+                                  return (
+                                    <tr key={String(item.id)} className="border-b border-primary-light-200 last:border-0">
+                                      <td className="px-4 py-3">
+                                        <div className="flex min-w-[220px] items-center gap-3">
+                                          {item.product_image?.[0]?.image_url ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img src={item.product_image[0].image_url} alt="" className="h-12 w-12 rounded object-cover" />
+                                          ) : (
+                                            <span className="flex h-12 w-12 items-center justify-center rounded bg-gray-100"><Icon icon="solar:box-bold" className="text-xl text-gray-400" /></span>
+                                          )}
+                                          <span className="font-medium text-dark">{item.product_name}</span>
+                                        </div>
+                                      </td>
+                                      <td className="whitespace-nowrap px-4 py-3">{item.product_varian?.[0]?.sku || item.sku || "-"}</td>
+                                      <td className="whitespace-nowrap px-4 py-3"><NumberFormatter prefix="Rp " value={price} thousandSeparator="." decimalSeparator="," /></td>
+                                      <td className="px-4 py-3">
+                                        <Link href={`/dashboard/stockmanagement?action=create&productName=${encodeURIComponent(String(item.product_name || ""))}`} className="text-blue-600 hover:underline">{stock ?? 0}</Link>
+                                      </td>
+                                      <td className="px-4 py-3"><Switch aria-label={`${t("common.status")} ${item.product_name}`} checked={item.product_status_id === 2} disabled={loading.includes("toggle-status")} onChange={(event) => handleToggleStatus(item.id, event.currentTarget.checked)} /></td>
+                                      <td className="px-4 py-3">
+                                        <div className="flex items-center gap-1">
+                                          <ActionIcon aria-label={`${t("common.view")} ${item.product_name}`} variant="transparent" component={Link as any} href={`/dashboard/merch/${String(item.slug || "")}`}><Icon icon="akar-icons:eye" className="text-[22px]" /></ActionIcon>
+                                          <ActionIcon aria-label={`${t("common.edit")} ${item.product_name}`} variant="transparent" color="gray" onClick={() => openCreateModal(String(item.slug || ""))}><Icon icon="akar-icons:edit" className="text-[22px]" /></ActionIcon>
+                                          <ActionIcon aria-label={`${t("common.delete")} ${item.product_name}`} variant="transparent" color="red" onClick={() => handleDelete(item.id, String((item as any).slug_url || item.slug || ""))}><Icon icon="uiw:delete" className="text-[18px]" /></ActionIcon>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
                         <div className="flex justify-center py-6" style={{ borderTop: "1px solid #f0f0f0" }}>
                           <MantinePagination
                             total={lastPage}
@@ -1437,17 +1489,27 @@ const Merch: React.FC = () => {
             })}
           </Tabs>
 
-          <div className="order-first flex items-center gap-3 pb-0 md:pt-3 md:pr-4 md:col-start-2 md:row-start-1 md:self-start md:order-none">
-            <InputField
-              type="text"
-              size="sm"
-              placeholder={t("merch.searchProduct")}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <button onClick={() => {}} className="p-2 rounded-md" aria-label="search" title={t("common.search")}>
-              <FontAwesomeIcon icon={faSearch} />
-            </button>
+          <div className="order-first flex flex-wrap items-center justify-end gap-3 pb-0 md:pt-3 md:pr-4 md:col-start-2 md:row-start-1 md:self-start md:order-none">
+            <div className="flex items-center gap-1 rounded-full border border-primary-light-200 bg-white p-1" role="group" aria-label="Tampilan produk">
+              <button type="button" aria-pressed={viewMode === "card"} onClick={() => setViewMode("card")} className={`min-h-10 rounded-full px-4 text-sm ${viewMode === "card" ? "bg-primary-base font-semibold text-white" : "text-primary-base hover:bg-gray-50"}`}>
+                Kartu
+              </button>
+              <button type="button" aria-pressed={viewMode === "table"} onClick={() => setViewMode("table")} className={`min-h-10 rounded-full px-4 text-sm ${viewMode === "table" ? "bg-primary-base font-semibold text-white" : "text-primary-base hover:bg-gray-50"}`}>
+                Tabel
+              </button>
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <InputField
+                type="text"
+                size="sm"
+                placeholder={t("merch.searchProduct")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <span className="px-2" aria-hidden="true">
+                <FontAwesomeIcon icon={faSearch} />
+              </span>
+            </div>
           </div>
           </div>
         </>

@@ -10,8 +10,11 @@ import {
   Card,
   Flex,
   Loader,
+  Modal,
+  ScrollArea,
   Select,
   Text,
+  ActionIcon,
   Title,
 } from "@mantine/core";
 import { Icon } from "@iconify/react/dist/iconify.js";
@@ -105,8 +108,45 @@ const StockReport = () => {
   const [allTransactions, setAllTransactions] = useState<ReportTransaction[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [historyVariant, setHistoryVariant] = useState<any>(null);
+  const [variantHistory, setVariantHistory] = useState<any[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const creatorId = user?.has_creator?.id;
+
+  const openVariantHistory = async (variant: any) => {
+    setHistoryVariant(variant);
+    setVariantHistory([]);
+    setLoadingHistory(true);
+    try {
+      const res: any = await Get("stock-bycreator", {
+        creator_id: creatorId,
+        product_id: data?.id,
+        per_page: 50,
+      });
+      const histories = res?.data?.data || res?.data || [];
+      setVariantHistory(
+        Array.isArray(histories)
+          ? histories
+              .filter((history: any) =>
+                variant?.id == null
+                  ? history.product_varian_id == null
+                  : String(variant.id) === String(history.product_varian_id)
+              )
+              .sort(
+                (a: any, b: any) =>
+                  new Date(b.created_at || b.date || 0).getTime() -
+                  new Date(a.created_at || a.date || 0).getTime()
+              )
+          : []
+      );
+    } catch (err) {
+      console.error("Failed to fetch variant history:", err);
+      setVariantHistory([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
 
   // Ambil daftar produk creator — API yang sama seperti dashboard/merch (GET product?...)
   useEffect(() => {
@@ -292,6 +332,7 @@ const StockReport = () => {
     "Pending",
     "Expired",
     t("merchDetail.remainingStock"),
+    "Aksi",
   ];
 
   const renderTable = () => {
@@ -521,6 +562,16 @@ const StockReport = () => {
                       {sisaStock}
                     </Badge>
                   </td>
+                  <td style={{ padding: "14px 16px", textAlign: "center" }}>
+                    <ActionIcon
+                      variant="light"
+                      color="blue"
+                      aria-label={`Lihat riwayat stock ${variantName}`}
+                      onClick={() => openVariantHistory(v)}
+                    >
+                      <Icon icon="ph:eye" />
+                    </ActionIcon>
+                  </td>
                 </tr>
               );
             })}
@@ -532,6 +583,55 @@ const StockReport = () => {
 
   return (
     <>
+      <Modal
+        opened={historyVariant !== null}
+        onClose={() => setHistoryVariant(null)}
+        title={`Riwayat Stock - ${historyVariant?.varian_name || historyVariant?.name || historyVariant?.variant_name || "Varian"}`}
+        size="xl"
+        centered
+      >
+        {loadingHistory ? (
+          <Flex justify="center" py="xl">
+            <Loader size="sm" />
+          </Flex>
+        ) : variantHistory.length === 0 ? (
+          <Text c="dimmed" ta="center" py="xl">Belum ada riwayat stock.</Text>
+        ) : (
+          <ScrollArea>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr>
+                  {["Tanggal", "Tipe", "Jumlah", "Catatan"].map((label) => (
+                    <th key={label} style={{ padding: "10px", textAlign: "left", borderBottom: "1px solid #eee" }}>
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {variantHistory.map((history: any, index: number) => (
+                  <tr key={history.id ?? index}>
+                    <td style={{ padding: "10px", borderBottom: "1px solid #f0f0f0" }}>
+                      {history.created_at || history.date
+                        ? new Date(history.created_at || history.date).toLocaleString("id-ID")
+                        : "-"}
+                    </td>
+                    <td style={{ padding: "10px", borderBottom: "1px solid #f0f0f0" }}>
+                      {history.reference_type || history.stock_status?.name || history.status?.name || "-"}
+                    </td>
+                    <td style={{ padding: "10px", borderBottom: "1px solid #f0f0f0" }}>
+                      {history.qty ?? history.quantity ?? "-"}
+                    </td>
+                    <td style={{ padding: "10px", borderBottom: "1px solid #f0f0f0" }}>
+                      {history.notes || history.note || "-"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollArea>
+        )}
+      </Modal>
       <Head>
         <title>
           {t("stock.reportTitle")} | Dashboard
