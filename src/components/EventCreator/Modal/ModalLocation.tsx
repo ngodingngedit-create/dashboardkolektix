@@ -111,30 +111,28 @@ export default function ModalLocation({ isOpen, setIsOpen, form, setForm }: Moda
                           setLocationForm({ ...locationForm, location_name: e.target.value })
                         }
                       />
-                      <div className='grid grid-cols-2 gap-2'>
-                        <InputField
-                          type='text'
-                          label='Alamat'
-                          required
-                          placeholder='Ketik Alamat'
-                          value={locationForm.location_address && locationForm.location_address}
-                          onChange={(e) =>
-                            setLocationForm({ ...locationForm, location_address: e.target.value })
-                          }
-                          fullWidth
-                        />
-                        <InputField
-                          type='text'
-                          label='Kota'
-                          required
-                          placeholder='Ketik Kota'
-                          value={locationForm.location_city && locationForm.location_city}
-                          onChange={(e) =>
-                            setLocationForm({ ...locationForm, location_city: e.target.value })
-                          }
-                          fullWidth
-                        />
-                      </div>
+                      <InputField
+                        type='textarea'
+                        label='Alamat'
+                        required
+                        placeholder='Ketik Alamat'
+                        value={locationForm.location_address && locationForm.location_address}
+                        onChange={(e) =>
+                          setLocationForm({ ...locationForm, location_address: e.target.value })
+                        }
+                        fullWidth
+                      />
+                      <InputField
+                        type='text'
+                        label='Kota'
+                        required
+                        placeholder='Ketik Kota'
+                        value={locationForm.location_city && locationForm.location_city}
+                        onChange={(e) =>
+                          setLocationForm({ ...locationForm, location_city: e.target.value })
+                        }
+                        fullWidth
+                      />
                       <InputField
                         type='text'
                         label='Link Lokasi Map'

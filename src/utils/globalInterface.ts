@@ -47,6 +47,7 @@ export interface TicketProps {
   }[];
   is_bundling_merch: number;
   is_ots: number;
+  is_show?: number;
 }
 
 export type TicketPropsInputRequest = Pick<
@@ -69,6 +70,8 @@ export type TicketPropsInputRequest = Pick<
   | "is_finish"
   | "is_ready"
   | "is_fullbook"
+  | "is_ots"
+  | "is_show"
   | "event_schedule_date"
   | "available_seat_number"
   | "reserved_seat_number"

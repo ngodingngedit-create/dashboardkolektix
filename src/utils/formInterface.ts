@@ -33,6 +33,7 @@ export interface EventTicket {
   ticket_sold?: number;
   sold_qty?: number;
   is_ots?: number;
+  is_show?: number;
   is_address?: number;
   is_size?: number;
   has_ordered_seatnumber?: OrderedSeat[];

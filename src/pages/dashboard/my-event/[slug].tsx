@@ -1258,8 +1258,10 @@ const MyEventDetail = () => {
                             description={el.description}
                             name={el.name}
                             qty={el.qty}
-                            sold={ticketSoldLoaded ? (ticketSoldMap[Number(el.id)] ?? 0) : (el.ticket_sold ?? el.sold_qty ?? 0)}
-                            isAdmin={false}
+                             sold={ticketSoldLoaded ? (ticketSoldMap[Number(el.id)] ?? 0) : (el.ticket_sold ?? el.sold_qty ?? 0)}
+                             isOts={Number(el.is_ots) === 1}
+                             otsSold={ticketSoldLoaded ? (ticketSoldMap[Number(el.id)] ?? 0) : (el.ticket_sold ?? el.sold_qty ?? 0)}
+                             isAdmin={false}
                             onEdit={() => onEditTicket(el, index)}
                           />
                         </div>

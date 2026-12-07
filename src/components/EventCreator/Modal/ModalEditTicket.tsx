@@ -60,6 +60,7 @@ export default function ModalEditTicket({ isOpen, setIsOpen, ticket, setTicket, 
     is_ready: 0,
     is_fullbook: 0,
     is_ots: 0,
+    is_show: 0,
   };
   const {
     values: form,
@@ -550,6 +551,22 @@ export default function ModalEditTicket({ isOpen, setIsOpen, ticket, setTicket, 
                       )}
                     </div>
                   </div>
+                  <div className="grid grid-cols-2 gap-2 my-2">
+                    <div className="p-3 border border-light-grey rounded-lg">
+                      <Checkbox
+                        label={<span className="font-small text-sm text-grey">On The Spot</span>}
+                        checked={Number(form.is_ots) === 1}
+                        onChange={(event) => setForm({ ...form, is_ots: event.currentTarget.checked ? 1 : 0 })}
+                      />
+                    </div>
+                    <div className="p-3 border border-light-grey rounded-lg">
+                      <Checkbox
+                        label={<span className="font-small text-sm text-grey">Show</span>}
+                        checked={Number(form.is_show) === 1}
+                        onChange={(event) => setForm({ ...form, is_show: event.currentTarget.checked ? 1 : 0 })}
+                      />
+                    </div>
+                  </div>
                   {isAdmin && (
                     <>
                       <div className="grid grid-cols-1 gap-2 my-2">
@@ -583,15 +600,6 @@ export default function ModalEditTicket({ isOpen, setIsOpen, ticket, setTicket, 
                             label={<span className="font-small text-sm text-grey">Fullbook</span>}
                             checked={Number(form.is_fullbook) === 1}
                             onChange={(event) => setForm({ ...form, is_fullbook: event.currentTarget.checked ? 1 : 0 })}
-                          />
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 gap-2 my-2">
-                        <div className="p-3 border border-light-grey rounded-lg">
-                          <Checkbox
-                            label={<span className="font-small text-sm text-grey">Is OTS (On The Spot)</span>}
-                            checked={Number(form.is_ots) === 1}
-                            onChange={(event) => setForm({ ...form, is_ots: event.currentTarget.checked ? 1 : 0 })}
                           />
                         </div>
                       </div>

@@ -14,6 +14,8 @@ interface TicketContainerProps {
   ticketEnd: string | null;
   qty?: number;
   sold?: number;
+  otsSold?: number;
+  isOts?: boolean;
   onDelete?: () => void;
   onEdit?: () => void;
   onSelectSeatButton?: () => void;
@@ -37,6 +39,8 @@ const TicketContainer = ({
   ticketEnd,
   qty,
   sold,
+  otsSold,
+  isOts,
   onDelete,
   onEdit,
   onSelectSeatButton,
@@ -103,10 +107,16 @@ const TicketContainer = ({
                   <Text size="sm" fw={700} c="dark">{qty?.toLocaleString("id-ID") || 0}</Text>
                </Stack>
             )}
-            <Stack gap={0}>
-               <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>Total Terjual</Text>
-               <Text size="sm" fw={800} c="#194E9E">{sold?.toLocaleString("id-ID") || 0}</Text>
-            </Stack>
+             <Stack gap={0}>
+                <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>Total Terjual</Text>
+                <Text size="sm" fw={800} c="#194E9E">{sold?.toLocaleString("id-ID") || 0}</Text>
+             </Stack>
+             {isOts && (
+               <Stack gap={0} pl={15} style={{ borderLeft: '1px solid #E2EEFE' }}>
+                 <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>Total OTS Terjual</Text>
+                 <Text size="sm" fw={800} c="#194E9E">{otsSold?.toLocaleString("id-ID") || 0}</Text>
+               </Stack>
+             )}
           </Flex>
         </Flex>
         <div className="flex gap-2">
