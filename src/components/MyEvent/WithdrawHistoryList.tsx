@@ -82,6 +82,7 @@ import { useParams } from "next/navigation";
 
 type ComponentProps = {
   user_id: number;
+  event_id?: number;
   setUpdate?: number;
   filterType?: 'event' | 'merchandise' | 'all'; // Filter berdasarkan tipe withdraw
 };
@@ -111,7 +112,7 @@ interface WithdrawHistory {
   deleted_at: string | null;
 }
 
-export default function WithdrawHistoryList({ user_id, setUpdate, filterType = 'all' }: Readonly<ComponentProps>) {
+export default function WithdrawHistoryList({ user_id, event_id, setUpdate, filterType = 'all' }: Readonly<ComponentProps>) {
   const [list, setList] = useState<WithdrawHistory[] | undefined>(undefined);
   const [loading, setLoading] = useListState<string>([]);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -151,7 +152,7 @@ export default function WithdrawHistoryList({ user_id, setUpdate, filterType = '
   useEffect(() => {
     getData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user_id, setUpdate]);
+  }, [user_id, event_id, setUpdate]);
 
   useEffect(() => {
     if (!list || list.length <= 1) {
@@ -193,8 +194,10 @@ export default function WithdrawHistoryList({ user_id, setUpdate, filterType = '
         },
         before: () => setLoading.append("getdata"),
         success: (data) => {
-          // Filter berdasarkan user_id dan filterType
           let filtered = (data as WithdrawHistory[]).filter((e) => e.user_id === user_id);
+          if (event_id !== undefined) {
+            filtered = filtered.filter((e) => e.event_id === event_id);
+          }
           
           // Filter tambahan berdasarkan tipe
           if (filterType === 'merchandise') {

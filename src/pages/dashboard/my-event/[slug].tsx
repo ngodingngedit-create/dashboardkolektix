@@ -1112,7 +1112,7 @@ const MyEventDetail = () => {
                   <Text size="sm" fw={600} c="gray">
                     {t("event.withdrawalHistory")}
                   </Text>
-                  <WithdrawHistoryList user_id={user?.id ?? 0} setUpdate={updateWithdrawHistory} />
+                  <WithdrawHistoryList user_id={user?.id ?? 0} event_id={data?.id} setUpdate={updateWithdrawHistory} />
                 </Stack>
               </AccordionItem>
             </Accordion>
