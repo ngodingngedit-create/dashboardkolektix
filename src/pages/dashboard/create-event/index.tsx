@@ -132,11 +132,11 @@ const CreateEvent = () => {
       btn.type = 'button';
       btn.className = 'btn-syarat-default';
       btn.title = 'S&K Kolektix';
-      btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:none;border-radius:4px;background:transparent;color:#9ca3af;cursor:pointer;transition:all 0.2s;margin-left:auto;flex-shrink:0;';
-      btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg>';
+      btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:none;border-radius:50%;background-color:#a9c8fa!important;color:#0052CC;cursor:pointer;transition:all 0.2s;margin-left:auto;flex-shrink:0;';
+      btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
 
-      btn.onmouseenter = () => { btn.style.color = '#0052CC'; btn.style.backgroundColor = '#e2eefe'; };
-      btn.onmouseleave = () => { btn.style.color = '#9ca3af'; btn.style.backgroundColor = 'transparent'; };
+      btn.onmouseenter = () => { btn.style.color = '#0052CC'; btn.style.setProperty('background-color', '#7fb0f7', 'important'); };
+      btn.onmouseleave = () => { btn.style.color = '#0052CC'; btn.style.setProperty('background-color', '#a9c8fa', 'important'); };
       btn.onclick = () => {
         const setFormRef = (window as any).__setFormSyarat;
         const formRef = (window as any).__formSyarat;
@@ -217,6 +217,7 @@ const CreateEvent = () => {
     session_date: "",
     start_time: "",
     end_time: "",
+    is_active: 1,
     inventories: [],
   });
   const [editSessionIdx, setEditSessionIdx] = useState<number | undefined>(undefined);
@@ -490,6 +491,7 @@ const CreateEvent = () => {
       session_date: form.start_date || "",
       start_time: "",
       end_time: "",
+      is_active: 1,
       inventories: [],
     });
     setEditSessionIdx(undefined);
@@ -519,14 +521,31 @@ const CreateEvent = () => {
     }
     setSessionError("");
 
+    const isActive = Number(editSessionData.is_active ?? 1) === 1 ? 1 : 0;
     if (editSessionIdx !== undefined) {
       const updated = [...sessions];
-      updated[editSessionIdx] = { ...editSessionData, status: editSessionData.status ?? 1 };
+      updated[editSessionIdx] = { ...editSessionData, is_active: isActive, status: isActive };
       setSessions(updated);
     } else {
-      setSessions([...sessions, { ...editSessionData, status: 1 }]);
+      setSessions([...sessions, { ...editSessionData, is_active: isActive, status: isActive }]);
     }
     setShowSessionModal(false);
+  };
+
+  // Sesi baru yang dibuat dari form tiket: masuk Daftar Sesi + aktifkan sesi event.
+  const handleCreateSessionFromTicket = (session: { session_name: string; session_date?: string; start_time?: string; end_time?: string; is_active?: number; status?: number }) => {
+    setForm((prev: any) => ({ ...prev, is_session: 1 }));
+    setSessions((prev: any[]) => {
+      const exists = prev.some(
+        (s: any) =>
+          s.session_name === session.session_name &&
+          s.session_date === session.session_date &&
+          s.start_time === session.start_time &&
+          s.end_time === session.end_time
+      );
+      if (exists) return prev;
+      return [...prev, { ...session, is_active: session.is_active ?? 1, status: session.status ?? 1, inventories: [] }];
+    });
   };
 
   const deleteSession = (idx: number) => {
@@ -726,6 +745,7 @@ const CreateEvent = () => {
                             qty={el.qty}
                             sold={el.has_ordered_seatnumber?.filter((order: any) => order.payment_status?.toUpperCase() === "PAID").reduce((acc: number, order: any) => acc + (order.qty_ticket || 1), 0) || 0}
                             isAdmin={false}
+                            ticketStatus={{ is_show: el.is_show, is_ots: el.is_ots, is_bundling: el.is_bundling, bundling_qty: el.bundling_qty, is_promo: el.is_promo }}
                           />
                         </div>
                       ))}
@@ -1075,6 +1095,8 @@ const CreateEvent = () => {
           eventStartTime={form.start_time}
           eventEndTime={form.end_time}
           isAdmin={false}
+          sessions={sessions}
+          onCreateSession={handleCreateSessionFromTicket}
         />
       </Context.Provider>
 
@@ -1141,6 +1163,17 @@ const CreateEvent = () => {
                     onChange={(e) => setEditSessionData({ ...editSessionData, end_time: e.target.value })}
                   />
                 </div>
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-dark">Aktif</p>
+                  <p className="text-grey text-xs mt-1">Sesi ini aktif dan bisa dipilih untuk tiket</p>
+                </div>
+                <Switch
+                  size="lg"
+                  isSelected={Number(editSessionData.is_active ?? 1) === 1}
+                  onChange={(e: any) => setEditSessionData({ ...editSessionData, is_active: e.target.checked ? 1 : 0 })}
+                />
               </div>
               {sessionError && (
                 <p className="text-danger text-sm">{sessionError}</p>

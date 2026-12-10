@@ -38,6 +38,7 @@ export interface EventTicket {
   is_size?: number;
   has_ordered_seatnumber?: OrderedSeat[];
   // Session fields (added when is_session is enabled)
+  is_session_ticket?: number;
   session_name?: string;
   session_date?: string;
   start_time?: string;

@@ -916,6 +916,26 @@ const MyEventDetail = () => {
     setIsEditTicketModalOpen(true);
   };
 
+  // Sesi baru dari form tiket: masuk daftar sesi event (lokal) + aktifkan sesi.
+  const handleCreateSessionFromTicket = (session: { session_name: string; session_date?: string; start_time?: string; end_time?: string; is_active?: number; status?: number }) => {
+    setData((prev: any) => {
+      if (!prev) return prev;
+      const existing = Array.isArray(prev.sessions) ? prev.sessions : [];
+      const exists = existing.some(
+        (s: any) =>
+          s.session_name === session.session_name &&
+          s.session_date === session.session_date &&
+          s.start_time === session.start_time &&
+          s.end_time === session.end_time
+      );
+      return {
+        ...prev,
+        is_session: 1,
+        sessions: exists ? existing : [...existing, { ...session, is_active: session.is_active ?? 1, status: session.status ?? 1, inventories: [] }],
+      };
+    });
+  };
+
   const downloadLaporan = () => {
     if (!eventData) return;
 
@@ -1262,6 +1282,7 @@ const MyEventDetail = () => {
                              isOts={Number(el.is_ots) === 1}
                              otsSold={ticketSoldLoaded ? (ticketSoldMap[Number(el.id)] ?? 0) : (el.ticket_sold ?? el.sold_qty ?? 0)}
                              isAdmin={false}
+                             ticketStatus={{ is_show: el.is_show, is_ots: el.is_ots, is_bundling: el.is_bundling, bundling_qty: el.bundling_qty, is_promo: el.is_promo }}
                             onEdit={() => onEditTicket(el, index)}
                           />
                         </div>
@@ -1605,8 +1626,8 @@ const MyEventDetail = () => {
       />
       <InvitationDetailModal invitation={selectedInvitation} isOpen={isInvitationModalOpen} onClose={closeInvitationModal} />
       <Context.Provider value={{ seatmapData: seatmap, setSeatmapData: setSeatmap, ticket, eventData: data, seatmapOpen, setSeatmapOpen, setTicket }}>
-        <ModalCreateTicket isOpen={addTicket} setIsOpen={showAddTicket} ticket={ticket} setTicket={setTicket} data={editTicketData} setIdx={setIdxTicket} idx={idxTicket} eventId={data.id} endDate={data.end_date} isAdmin={false} />
-        <ModalEditTicket isOpen={isEditTicketModalOpen} setIsOpen={setIsEditTicketModalOpen} ticket={ticket} setTicket={setTicket} data={editTicketData} setIdx={setIdxTicket} idx={idxTicket} eventId={data.id} endDate={data.end_date} isAdmin={false} />
+        <ModalCreateTicket isOpen={addTicket} setIsOpen={showAddTicket} ticket={ticket} setTicket={setTicket} data={editTicketData} setIdx={setIdxTicket} idx={idxTicket} eventId={data.id} endDate={data.end_date} isAdmin={false} sessions={(data as any)?.sessions ?? []} onCreateSession={handleCreateSessionFromTicket} />
+        <ModalEditTicket isOpen={isEditTicketModalOpen} setIsOpen={setIsEditTicketModalOpen} ticket={ticket} setTicket={setTicket} data={editTicketData} setIdx={setIdxTicket} idx={idxTicket} eventId={data.id} endDate={data.end_date} isAdmin={false} sessions={(data as any)?.sessions ?? []} onCreateSession={handleCreateSessionFromTicket} />
       </Context.Provider>
     </>
   ) : (

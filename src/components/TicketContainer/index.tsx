@@ -2,7 +2,7 @@ import React from "react";
 import { faPenToSquare, faTrashCan } from "@fortawesome/free-regular-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { formatDate } from "@/utils/useFormattedDate";
-import { Button, ColorInput, Flex, Stack, Text } from "@mantine/core";
+import { Button, ColorInput, Flex, Stack, Text, Tooltip } from "@mantine/core";
 
 interface TicketContainerProps {
   type: string;
@@ -27,6 +27,13 @@ interface TicketContainerProps {
   isReady?: number;
   isFullbook?: number;
   isAdmin?: boolean;
+  ticketStatus?: {
+    is_show?: number;
+    is_ots?: number;
+    is_bundling?: number;
+    bundling_qty?: number;
+    is_promo?: number;
+  };
 }
 
 const TicketContainer = ({
@@ -52,8 +59,11 @@ const TicketContainer = ({
   isReady,
   isFullbook,
   isAdmin,
+  ticketStatus,
 }: TicketContainerProps) => {
   const isSeated = category?.toLowerCase().includes("seat");
+  const statusBadgeClass = "bg-white border border-light-grey text-grey text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap";
+  const hasStatus = ticketStatus && (ticketStatus.is_show !== undefined && ticketStatus.is_show !== null || Number(ticketStatus.is_ots) === 1 || (ticketStatus.is_bundling !== undefined && ticketStatus.is_bundling !== null) || (ticketStatus.is_promo !== undefined && ticketStatus.is_promo !== null));
 
   return (
     <div className="w-full bg-primary-light border-2 border-primary-light-200 rounded-xl">
@@ -73,6 +83,41 @@ const TicketContainer = ({
               )}
             </Flex>
           </Stack>
+          {hasStatus && (
+            <Flex gap={5} align="center" wrap="wrap" justify="flex-end">
+              {ticketStatus!.is_show !== undefined && ticketStatus!.is_show !== null && (
+                <Tooltip
+                  label={Number(ticketStatus!.is_show) === 1 ? "Tiket ditampilkan di halaman event" : "Tiket tidak ditampilkan di halaman event"}
+                  withArrow
+                >
+                  <span className={statusBadgeClass}>{Number(ticketStatus!.is_show) === 1 ? "Show" : "Non-Show"}</span>
+                </Tooltip>
+              )}
+              {Number(ticketStatus!.is_ots) === 1 && (
+                <Tooltip label="Tiket dijual offline (On The Spot)" withArrow>
+                  <span className={statusBadgeClass}>Tiket OTS</span>
+                </Tooltip>
+              )}
+              {ticketStatus!.is_bundling !== undefined && ticketStatus!.is_bundling !== null && (
+                <Tooltip
+                  label={Number(ticketStatus!.is_bundling) === 1 ? `Tiket paket bundling ${ticketStatus!.bundling_qty ?? 0} tiket` : "Tiket biasa, bukan paket bundling"}
+                  withArrow
+                >
+                  <span className={statusBadgeClass}>
+                    {Number(ticketStatus!.is_bundling) === 1 ? `Bundling x${ticketStatus!.bundling_qty ?? 0}` : "Non-Bundling"}
+                  </span>
+                </Tooltip>
+              )}
+              {ticketStatus!.is_promo !== undefined && ticketStatus!.is_promo !== null && (
+                <Tooltip
+                  label={Number(ticketStatus!.is_promo) === 1 ? "Tiket sedang promo" : "Tiket tidak sedang promo"}
+                  withArrow
+                >
+                  <span className={statusBadgeClass}>{Number(ticketStatus!.is_promo) === 1 ? "Promo" : "Non-Promo"}</span>
+                </Tooltip>
+              )}
+            </Flex>
+          )}
           {onSelectSeatButton && (
             <Button onClick={onSelectSeatButton} variant="light" size="xs">
               Pilih Seat

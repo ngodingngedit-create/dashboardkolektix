@@ -48,6 +48,11 @@ export interface TicketProps {
   is_bundling_merch: number;
   is_ots: number;
   is_show?: number;
+  is_session_ticket?: number;
+  session_name?: string;
+  session_date?: string;
+  start_time?: string;
+  end_time?: string;
 }
 
 export type TicketPropsInputRequest = Pick<
@@ -77,6 +82,11 @@ export type TicketPropsInputRequest = Pick<
   | "reserved_seat_number"
   | "seat_color"
   | "ticket_category"
+  | "is_session_ticket"
+  | "session_name"
+  | "session_date"
+  | "start_time"
+  | "end_time"
 >;
 
 export interface VacancyProps {

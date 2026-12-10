@@ -1,5 +1,5 @@
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowDown, faArrowLeft, faEye, faFileExcel, faUniversity, faWallet } from "@fortawesome/free-solid-svg-icons";
+﻿import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faEye, faFileExcel } from "@fortawesome/free-solid-svg-icons";
 import { Get } from "@/utils/REST";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
@@ -12,7 +12,6 @@ import {
   Card,
   Divider,
   Flex,
-  Grid,
   Loader,
   NumberFormatter,
   ScrollArea,
@@ -20,17 +19,14 @@ import {
   Stack,
   Table,
   Text,
-  TextInput,
   Title,
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
-import { notifications } from "@mantine/notifications";
 import { useListState } from "@mantine/hooks";
 import useLoggedUser from "@/utils/useLoggedUser";
 import { formatDate } from "@/utils/useFormattedDate";
 import fetch from "@/utils/fetch";
-import Cookies from "js-cookie";
-import Link from "next/link";
+import WithdrawPreview from "@/components/Withdraw/WithdrawPreview";
 
 interface SaldoData {
   status: boolean;
@@ -40,15 +36,6 @@ interface SaldoData {
   event_saldo?: number;
   total_order_product?: number;
   total_saldo?: number;
-}
-
-interface Bank {
-  id: number;
-  name: string;
-  account_number: string;
-  account_holder: string;
-  type_bank: string;
-  account_name: string;
 }
 
 interface WithdrawHistory {
@@ -70,20 +57,6 @@ interface WithdrawHistory {
   } | null;
   created_at: string;
 }
-
-type ViewMode = "withdraw" | "history";
-
-const PRIMARY = "#0B387C";
-const PRIMARY_DARK = "#081F4B";
-
-const formatRupiah = (amountVal: number | string) => {
-  const num = Number(amountVal) || 0;
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: 0,
-  }).format(num);
-};
 
 const getStatusText = (statusId: any) => {
   switch (statusId) {
@@ -128,18 +101,15 @@ const WithDraw = () => {
   const { t } = useTranslation();
   const [loading, setLoading] = useListState<string>([]);
 
-  // ─── View ────────────────────────────────────────────────────────────────────
-  const [viewMode, setViewMode] = useState<ViewMode>("withdraw");
+  // â”€â”€â”€ View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-  // ─── Saldo & summary ─────────────────────────────────────────────────────────
+  // â”€â”€â”€ Saldo & summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [saldoData, setSaldoData] = useState<SaldoData | null>(null);
 
-  // ─── Withdraw form ───────────────────────────────────────────────────────────
-  const [banks, setBanks] = useState<Bank[]>([]);
-  const [selectedBank, setSelectedBank] = useState<Bank | null>(null);
-  const [amount, setAmount] = useState<string>("");
+  // â”€â”€â”€ Withdraw form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // Form tarik dana dipindah ke komponen bersama WithdrawForm (lihat components/Withdraw)
 
-  // ─── Withdraw history ────────────────────────────────────────────────────────
+  // â”€â”€â”€ Withdraw history â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const [history, setHistory] = useState<WithdrawHistory[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState<Date | null>(null);
@@ -148,7 +118,7 @@ const WithDraw = () => {
 
   const creatorId = user?.has_creator?.id;
 
-  // ─── Data fetching ───────────────────────────────────────────────────────────
+  // â”€â”€â”€ Data fetching â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const getSaldoData = useCallback(
     async (id: number) => {
       setLoading.append("saldo");
@@ -171,20 +141,6 @@ const WithDraw = () => {
     },
     [setLoading]
   );
-
-  const getBanks = useCallback(() => {
-    if (!user?.id) return;
-    Get(`bank-by-user/${user.id}`, {})
-      .then((res: any) => {
-        const data: Bank[] = res?.data ?? [];
-        setBanks(data);
-        setSelectedBank((prev) => prev ?? data[0] ?? null);
-      })
-      .catch((err) => {
-        console.error("fetch banks error:", err);
-        notifications.show({ title: "Error", message: "Gagal mengambil data bank", color: "red" });
-      });
-  }, [user?.id]);
 
   const getHistory = useCallback(() => {
     if (!user?.id) return;
@@ -209,22 +165,13 @@ const WithDraw = () => {
 
   useEffect(() => {
     if (user?.id) {
-      getBanks();
       getHistory();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  // ─── Derived values ──────────────────────────────────────────────────────────
+  // â”€â”€â”€ Derived values â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const availableBalance = saldoData?.total_saldo || 0;
-
-  const totalWithdrawn = useMemo(
-    () =>
-      history
-        .filter((e) => e.transaction_status_id === 2)
-        .reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
-    [history]
-  );
 
   const filteredHistory = useMemo(() => {
     let data = [...history].sort(
@@ -254,65 +201,6 @@ const WithDraw = () => {
     return filteredHistory.slice(start, start + PER_PAGE);
   }, [filteredHistory, page]);
 
-  // ─── Withdraw submit ─────────────────────────────────────────────────────────
-  const handleSubmitWithdraw = async () => {
-    const parsedAmount = Number(String(amount).replace(/\D/g, ""));
-
-    if (!user?.id) {
-      notifications.show({ color: "red", message: "User tidak tersedia" });
-      return;
-    }
-    if (!selectedBank) {
-      notifications.show({ color: "red", message: "Pilih bank tujuan terlebih dahulu" });
-      return;
-    }
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      notifications.show({ color: "red", message: "Masukkan nominal yang valid" });
-      return;
-    }
-    if (parsedAmount < 10000) {
-      notifications.show({ color: "red", message: "Minimal penarikan Rp 10.000" });
-      return;
-    }
-    if (parsedAmount > availableBalance) {
-      notifications.show({ color: "red", message: `Saldo tidak cukup. Saldo tersedia: ${formatRupiah(availableBalance)}` });
-      return;
-    }
-
-    const authToken = Cookies.get("token") || process.env.NEXT_PUBLIC_API_TOKEN || "";
-
-    await fetch<any, any>({
-      url: "withdraw/store-creator",
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      data: {
-        user_bank_id: selectedBank.id,
-        amount: parsedAmount,
-        name: selectedBank.account_name ?? "-",
-        bank_account: selectedBank.account_number ?? "0",
-        transaction_status_id: 1,
-      },
-      before: () => setLoading.append("submit"),
-      success: () => {
-        notifications.show({ color: "green", message: "Permintaan tarik dana dikirim" });
-        setAmount("");
-        getSaldoData(creatorId ?? 0);
-        getHistory();
-      },
-      complete: () => setLoading.filter((e) => e !== "submit"),
-      error: (err) => {
-        notifications.show({
-          color: "red",
-          message: err?.response?.data?.error ?? err?.response?.data?.message ?? "Terjadi Kesalahan",
-        });
-      },
-    });
-  };
-
   const handleExport = () => {
     if (history.length === 0) {
       alert(t("withdraw.exportEmpty"));
@@ -338,336 +226,15 @@ const WithDraw = () => {
     }
   };
 
-  const quickAmounts = [
-    { label: "Rp100.000", value: "100000" },
-    { label: "Rp500.000", value: "500000" },
-    { label: "Rp1.000.000", value: "1000000" },
-  ];
-
-  // ─── UI components ───────────────────────────────────────────────────────────
   const renderSaldoCard = () => (
-    <Card
-      radius="lg"
-      p={0}
-      style={{
-        background: `linear-gradient(135deg, ${PRIMARY_DARK}, ${PRIMARY})`,
-        overflow: "hidden",
-      }}
-    >
-      <Flex justify="space-between" align="center" wrap="wrap" gap="md" p="xl" px="2rem" py="1.75rem">
-        <Stack gap={6}>
-          <Flex align="center" gap="sm">
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: "50%",
-                background: "rgba(255,255,255,0.2)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <FontAwesomeIcon icon={faWallet} className="text-white text-lg" />
-            </div>
-            <Text c="white" fw={500} size="md" opacity={0.9}>
-              Total Saldo
-            </Text>
-          </Flex>
-          <Text c="white" fw={700} size="2.1rem">
-            {loading.includes("saldo") ? (
-              <Loader size="sm" color="white" />
-            ) : (
-              formatRupiah(availableBalance)
-            )}
-          </Text>
-        </Stack>
-
-        <Flex gap="md" wrap="wrap">
-          {viewMode === "history" ? (
-            <Button
-              radius="xl"
-              size="md"
-              color="white"
-              style={{ background: "rgba(255,255,255,0.15)" }}
-              leftSection={<FontAwesomeIcon icon={faArrowDown} />}
-              onClick={() => setViewMode("withdraw")}
-            >
-              Tarik Dana
-            </Button>
-          ) : (
-            <Button
-              radius="xl"
-              size="md"
-              color="white"
-              style={{ background: "rgba(255,255,255,0.15)" }}
-              leftSection={<FontAwesomeIcon icon={faArrowLeft} />}
-              onClick={() => setViewMode("history")}
-            >
-              History Withdraw
-            </Button>
-          )}
-        </Flex>
-      </Flex>
-    </Card>
-  );
-
-  const renderSummaryCards = () => {
-    const items = [
-      {
-        title: "Total Event",
-        value: saldoData?.total_event_transactions || 0,
-      },
-      {
-        title: "Total Merchandise",
-        value: saldoData?.total_order_product || 0,
-      },
-      {
-        title: "Total Venue",
-        value: 0,
-      },
-      {
-        title: "Total Talenta",
-        value: 0,
-      },
-    ];
-
-    return (
-      <Card radius="lg" withBorder p="lg">
-        <Grid gutter="md">
-          {items.map((item, index) => (
-            <Grid.Col key={item.title} span={{ base: 6, md: 6, lg: 3 }}>
-              <Flex
-                direction="column"
-                gap={4}
-                pl={index > 0 ? "md" : 0}
-                style={index > 0 ? { borderLeft: "1px solid #e5e7eb" } : undefined}
-              >
-                <Text size="xs" c="dimmed" fw={500}>
-                  {item.title}
-                </Text>
-                <Text fw={700} size="xl">
-                  {formatRupiah(item.value)}
-                </Text>
-              </Flex>
-            </Grid.Col>
-          ))}
-        </Grid>
-      </Card>
-    );
-  };
-
-  const renderWithdrawForm = () => (
-    <Card radius="lg" withBorder p="xl">
-      <Stack gap="lg">
-        <Title order={3}>Tarik Dana</Title>
-
-        <Divider />
-
-        <Grid gutter="xl">
-          {/* Kolom Kiri — Bank Tujuan */}
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Stack gap="lg">
-              <Text fw={600} size="sm" c="gray">
-                Tarik Dana ke
-              </Text>
-
-              {selectedBank ? (
-                <Flex
-                  align="center"
-                  justify="space-between"
-                  gap="lg"
-                  wrap="wrap"
-                  p="md"
-                  style={{ border: "1px solid #e5e7eb", borderRadius: 12, background: "#fff" }}
-                >
-                  <Flex align="center" gap="md">
-                    <div
-                      style={{
-                        width: 46,
-                        height: 46,
-                        borderRadius: 10,
-                        background: "#E6EEFB",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <FontAwesomeIcon icon={faUniversity} className="text-primary-base text-lg" />
-                    </div>
-                    <Stack gap={2}>
-                      <Text fw={600} size="sm">
-                        Bank {selectedBank.type_bank}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {selectedBank.account_number}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        a.n {selectedBank.account_name}
-                      </Text>
-                    </Stack>
-                  </Flex>
-                  <Button
-                    variant="subtle"
-                    color="blue"
-                    size="sm"
-                    radius="xl"
-                    onClick={() => setSelectedBank(null)}
-                  >
-                    Ganti Bank
-                  </Button>
-                </Flex>
-              ) : (
-                <Stack gap="sm">
-                  <Select
-                    placeholder="Pilih Bank"
-                    data={banks.map((b) => ({
-                      value: String(b.id),
-                      label: `Bank ${b.type_bank} - ${b.account_number} (a.n ${b.account_name})`,
-                    }))}
-                    searchable
-                    onChange={(val) => {
-                      const bank = banks.find((b) => b.id.toString() === String(val));
-                      setSelectedBank(bank || null);
-                    }}
-                  />
-                  <Link href="/dashboard/bank?add=true" className="text-blue-600 text-sm font-medium hover:underline text-center">
-                    + Tambah rekening baru
-                  </Link>
-                </Stack>
-              )}
-
-              {/* Info pencairan */}
-              <Card radius="md" p="md" bg="#F0F7FF" withBorder={false}>
-                <Flex align="center" gap="sm">
-                  <div
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: "50%",
-                      background: "#0B387C",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Text c="white" size="xs" fw={700}>i</Text>
-                  </div>
-                  <Text size="xs" c="dimmed">
-                    <span style={{ fontWeight: 600, color: "#0B387C" }}>Informasi Pencairan Dana:</span> Dana masuk dalam <span style={{ fontWeight: 600 }}>1 - 24 jam kerja</span> (tergantung waktu bank).
-                  </Text>
-                </Flex>
-              </Card>
-            </Stack>
-          </Grid.Col>
-
-          {/* Kolom Kanan — Nominal */}
-          <Grid.Col span={{ base: 12, md: 6 }}>
-            <Stack gap="lg">
-              <Flex justify="space-between" align="center">
-                <Text fw={600} size="sm" c="gray">
-                  Nominal Tarik Dana
-                </Text>
-                <Text size="xs" c="dimmed">
-                  Maks: {formatRupiah(availableBalance)}
-                </Text>
-              </Flex>
-              <TextInput
-                placeholder="Rp0"
-                size="lg"
-                radius="md"
-                leftSection={<span className="text-sm text-gray-500 font-semibold">Rp</span>}
-                value={Number(amount || 0).toLocaleString("id-ID")}
-                onChange={(e) => {
-                  const value = e.target.value.replace(/\D/g, "");
-                  const num = Number(value) || 0;
-                  setAmount(num <= availableBalance ? String(num) : String(availableBalance));
-                }}
-              />
-              <ScrollArea type="never" className="w-full">
-                <Flex gap="sm" wrap="wrap">
-                  {quickAmounts
-                    .filter((item) => Number(item.value) <= availableBalance)
-                    .map((item) => (
-                      <div
-                        key={item.value}
-                        onClick={() => setAmount(item.value)}
-                        className={`cursor-pointer flex rounded-2xl items-center justify-center py-2 px-4 border ${
-                          amount !== item.value
-                            ? "text-gray-500 border-light-grey"
-                            : "text-primary-dark border-primary-dark"
-                        }`}
-                      >
-                        <Text size="sm" fw={500} className="whitespace-nowrap">
-                          {item.label}
-                        </Text>
-                      </div>
-                    ))}
-                  {availableBalance >= 10000 && (
-                    <div
-                      onClick={() => setAmount(String(availableBalance))}
-                      className={`cursor-pointer flex rounded-2xl items-center justify-center py-2 px-4 border ${
-                        amount !== String(availableBalance)
-                          ? "text-gray-500 border-light-grey"
-                          : "text-primary-dark border-primary-dark"
-                      }`}
-                    >
-                      <Text size="sm" fw={500} className="whitespace-nowrap">
-                        Tarik Semua
-                      </Text>
-                    </div>
-                  )}
-                </Flex>
-              </ScrollArea>
-            </Stack>
-          </Grid.Col>
-        </Grid>
-
-        {/* Bottom bar */}
-        <Divider />
-        <Flex justify="space-between" align="center" wrap="wrap" gap="md">
-          <Stack gap={2}>
-            <Text size="sm" c="dimmed">
-              Total Penarikan
-            </Text>
-            <Text fw={700} size="xl" c="red">
-              {formatRupiah(totalWithdrawn)}
-            </Text>
-          </Stack>
-          <Flex gap="md">
-            <Button
-              radius="xl"
-              size="md"
-              variant="outline"
-              color="gray"
-              onClick={() => {
-                setAmount("");
-                setSelectedBank(banks[0] ?? null);
-              }}
-            >
-              Batal
-            </Button>
-            <Button
-              radius="xl"
-              size="md"
-              color="#0B387C"
-              loading={loading.includes("submit")}
-              disabled={
-                !Boolean(Number(amount)) ||
-                !Boolean(selectedBank) ||
-                Number(amount) > availableBalance ||
-                Number(amount) < 10000 ||
-                availableBalance <= 0
-              }
-              onClick={handleSubmitWithdraw}
-            >
-              {availableBalance <= 0 ? "Saldo Tidak Tersedia" : "Tarik Dana"}
-            </Button>
-          </Flex>
-        </Flex>
-      </Stack>
-    </Card>
+    <WithdrawPreview
+      availableBalance={availableBalance}
+      saldoLoading={loading.includes("saldo")}
+      saldoData={saldoData}
+      actionLabel="Tarik Dana"
+      actionIcon="down"
+      actionHref="/dashboard/withdraw/form"
+    />
   );
 
   const renderHistoryTable = () => (
@@ -843,9 +410,7 @@ const WithDraw = () => {
   return (
     <div className="p-[20px] md:p-[30px] text-black flex flex-col gap-[25px]">
       {renderSaldoCard()}
-      {renderSummaryCards()}
-
-      {viewMode === "withdraw" ? renderWithdrawForm() : renderHistoryTable()}
+      {renderHistoryTable()}
     </div>
   );
 };

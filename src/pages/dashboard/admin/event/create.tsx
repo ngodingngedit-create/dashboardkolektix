@@ -326,6 +326,22 @@ const CreateEventAdmin = () => {
     setShowSessionModal(false);
   };
 
+  // Sesi baru yang dibuat dari form tiket: masuk Daftar Sesi + aktifkan sesi event.
+  const handleCreateSessionFromTicket = (session: { session_name: string; session_date?: string; start_time?: string; end_time?: string; is_active?: number; status?: number }) => {
+    setForm((prev: any) => ({ ...prev, is_session: 1 }));
+    setSessions((prev: any[]) => {
+      const exists = prev.some(
+        (s: any) =>
+          s.session_name === session.session_name &&
+          s.session_date === session.session_date &&
+          s.start_time === session.start_time &&
+          s.end_time === session.end_time
+      );
+      if (exists) return prev;
+      return [...prev, { ...session, is_active: session.is_active ?? 1, status: session.status ?? 1, inventories: [] }];
+    });
+  };
+
   const deleteSession = (idx: number) => {
     const updated = sessions.filter((_: any, i: number) => i !== idx);
     setSessions(updated);
@@ -863,6 +879,8 @@ const CreateEventAdmin = () => {
           eventStartTime={form.start_time}
           eventEndTime={form.end_time}
           isAdmin={true}
+          sessions={sessions}
+          onCreateSession={handleCreateSessionFromTicket}
         />
       </Context.Provider>
 

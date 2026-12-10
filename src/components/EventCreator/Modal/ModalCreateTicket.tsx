@@ -36,6 +36,8 @@ interface ModalProps {
   onSuccess?(): void;
   startDate?: string | null;
   isAdmin?: boolean;
+  sessions?: any[];
+  onCreateSession?: (session: { session_name: string; session_date?: string; start_time?: string; end_time?: string; is_active?: number; status?: number; inventories?: any[] }) => void;
 }
 
 export default function ModalCreateTicket({
@@ -54,6 +56,8 @@ export default function ModalCreateTicket({
   onSuccess,
   startDate,
   isAdmin,
+  sessions,
+  onCreateSession,
 }: ModalProps) {
   const defaultForm: EventTicket = {
     ticket_type: "",
@@ -79,6 +83,7 @@ export default function ModalCreateTicket({
     is_fullbook: 0,
     is_ots: 0,
     is_show: 0,
+    is_session_ticket: 0,
     taken_seat: [],
   };
   const {
@@ -168,10 +173,42 @@ export default function ModalCreateTicket({
     }
   }, [ticket, eventData?.is_session]);
 
+  // --- Sesi tiket: toggle aktif + pilih sesi lama / buat sesi baru ---
+  const isSessionTicketActive = Number(form.is_session_ticket ?? (form.session_name ? 1 : 0)) === 1;
+  const effectiveSessionMode = (sessions?.length ?? 0) === 0 ? 'new' : sessionMode;
+
+  const registerCreatedSession = () => {
+    if (!isSessionTicketActive || effectiveSessionMode !== 'new' || !form.session_name) return;
+    onCreateSession?.({
+      session_name: form.session_name,
+      session_date: form.session_date,
+      start_time: form.start_time,
+      end_time: form.end_time,
+      is_active: 1,
+      status: 1,
+      inventories: [],
+    });
+  };
+
+  const validateTicketSession = (): boolean => {
+    if (!isSessionTicketActive) return true;
+    if (!form.session_name) {
+      notifications.show({ color: "red", message: "Pilih sesi atau isi nama sesi terlebih dahulu" });
+      return false;
+    }
+    if (effectiveSessionMode === 'new' && (!form.session_date || !form.start_time || !form.end_time)) {
+      notifications.show({ color: "red", message: "Tanggal dan waktu sesi wajib diisi" });
+      return false;
+    }
+    return true;
+  };
+
   const submitTicket = async () => {
     console.log("submit ticket", form);
+    if (!validateTicketSession()) return;
     if (eventId == undefined) {
       // Offline mode: just update local state
+      registerCreatedSession();
       if (typeof openForm === "number") {
         setTicket(ticket.map((e, i) => (i == openForm ? form : e)));
       } else {
@@ -193,6 +230,7 @@ export default function ModalCreateTicket({
           seat_color: form.seat_color ?? "#194e9e",
         } as TicketPropsInputRequest,
         success: () => {
+          registerCreatedSession();
           if (typeof openForm === "number") {
             setTicket(ticket.map((e, i) => (i == openForm ? form : e)));
           } else {
@@ -224,6 +262,8 @@ export default function ModalCreateTicket({
   const handleSaveTicket = () => {
     // if (validate().hasErrors) return;
     console.log("handleSaveTicket", form);
+    if (!validateTicketSession()) return;
+    registerCreatedSession();
 
     if (typeof openForm === "number") {
       setTicket(ticket.map((e, i) => (i == openForm ? form : e)));
@@ -569,6 +609,121 @@ export default function ModalCreateTicket({
                     onChange={e => setForm({ ...form, ticket_category: e.target.checked ? "Seated" : "Festival"  })}
                   /> */}
 
+                  {sessions !== undefined && (
+                    <div className="grid grid-cols-1 gap-2 my-2">
+                      <div className="p-3 border border-blue-200 bg-blue-50/30 rounded-lg">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <div className="flex items-center gap-2">
+                            <Icon icon="mdi:calendar-clock" className="text-blue-600" width={20} />
+                            <span className="font-semibold text-sm text-blue-900">Sesi Tiket</span>
+                          </div>
+                          <Switch
+                            checked={isSessionTicketActive}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setForm({ ...form, is_session_ticket: 1 });
+                              } else {
+                                setForm({ ...form, is_session_ticket: 0, session_name: undefined, session_date: undefined, start_time: undefined, end_time: undefined });
+                              }
+                            }}
+                          />
+                        </div>
+                        <Text size="xs" c="dimmed">
+                          Aktifkan bila tiket ini termasuk ke dalam sebuah sesi. Sesi baru yang dibuat di sini juga akan muncul di tab Sesi.
+                        </Text>
+                        {isSessionTicketActive && (
+                          <div className="grid grid-cols-1 gap-3 mt-3">
+                            {sessions.length > 0 && (
+                              <div className="flex gap-2">
+                                <Button
+                                  size="xs"
+                                  variant={effectiveSessionMode === 'select' ? 'filled' : 'light'}
+                                  onClick={() => setSessionMode('select')}
+                                >
+                                  Pilih Sesi Sebelumnya
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant={effectiveSessionMode === 'new' ? 'filled' : 'light'}
+                                  onClick={() => setSessionMode('new')}
+                                >
+                                  Buat Sesi Baru
+                                </Button>
+                              </div>
+                            )}
+                            {effectiveSessionMode === 'select' && sessions.length > 0 ? (
+                              <div>
+                                <label className="text-sm font-medium">Pilih Sesi</label>
+                                <select
+                                  className="w-full border-2 border-blue-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-400 mt-1"
+                                  value={sessions.findIndex((s: any) => s.session_name === form.session_name)}
+                                  onChange={(e) => {
+                                    const selected = sessions[Number(e.target.value)];
+                                    if (selected) {
+                                      setForm({
+                                        ...form,
+                                        is_session_ticket: 1,
+                                        session_name: selected.session_name,
+                                        session_date: selected.session_date,
+                                        start_time: selected.start_time,
+                                        end_time: selected.end_time,
+                                      });
+                                    }
+                                  }}
+                                >
+                                  <option value={-1} disabled>
+                                    Pilih Sesi...
+                                  </option>
+                                  {sessions.map((ses: any, idx: number) => (
+                                    <option key={idx} value={idx}>
+                                      {ses.session_name} - {ses.session_date} ({ses.start_time} - {ses.end_time})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            ) : (
+                              <>
+                                <InputField
+                                  type="text"
+                                  label="Nama Sesi"
+                                  placeholder="Contoh: Sesi 1, Sesi Pagi, dll"
+                                  fullWidth
+                                  value={form.session_name || ""}
+                                  onChange={(e: any) => setForm({ ...form, session_name: e.target.value })}
+                                />
+                                <InputField
+                                  type="date"
+                                  label="Tanggal Sesi"
+                                  fullWidth
+                                  minDateVal={startDate ? startDate : undefined}
+                                  maxDateVal={endDate ? endDate : undefined}
+                                  value={form.session_date && form.session_date}
+                                  onChange={(e: any) => e && setForm({ ...form, session_date: e.toString() })}
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <InputField
+                                    type="time"
+                                    label="Waktu Mulai"
+                                    fullWidth
+                                    value={form.start_time && form.start_time}
+                                    onChange={(e: any) => e && setForm({ ...form, start_time: e.toString() })}
+                                  />
+                                  <InputField
+                                    type="time"
+                                    label="Waktu Selesai"
+                                    fullWidth
+                                    value={form.end_time && form.end_time}
+                                    onChange={(e: any) => e && setForm({ ...form, end_time: e.toString() })}
+                                  />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <InputField error={Boolean(errors["name"])} type="text" label="Nama Tiket" placeholder="Nama Tiket" required fullWidth value={form.name} onChange={(e: any) => setForm({ ...form, name: e.target.value })} />
 
                   <div className="grid grid-cols-1 my-2">
@@ -723,123 +878,6 @@ export default function ModalCreateTicket({
                       />
                     </div>
                   </div>
-
-                  {/* Session Fields - Only show when is_session is enabled */}
-                  {eventData?.is_session === 1 && (
-                    <div className="grid grid-cols-1 gap-2 my-2">
-                      <div className="p-3 border border-blue-200 bg-blue-50/30 rounded-lg">
-                        <div className="flex items-center gap-2 mb-3">
-                          <Icon icon="mdi:calendar-clock" className="text-blue-600" width={20} />
-                          <span className="font-semibold text-sm text-blue-900">Informasi Sesi</span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-3">
-                          {/* Session Selector */}
-                          {(() => {
-                            // Get unique sessions from existing tickets
-                            const existingSessions = ticket
-                              .filter(t => t.session_name) // Only tickets with sessions
-                              .reduce((acc, t) => {
-                                const key = `${t.session_name}|${t.session_date}|${t.start_time}|${t.end_time}`;
-                                if (!acc.some(s => `${s.session_name}|${s.session_date}|${s.start_time}|${s.end_time}` === key)) {
-                                  acc.push({
-                                    session_name: t.session_name,
-                                    session_date: t.session_date,
-                                    start_time: t.start_time,
-                                    end_time: t.end_time
-                                  });
-                                }
-                                return acc;
-                              }, [] as Array<{ session_name?: string, session_date?: string, start_time?: string, end_time?: string }>);
-
-                            return (
-                              <>
-                                {existingSessions.length > 0 && (
-                                  <div className="flex gap-2 mb-2">
-                                    <Button
-                                      size="xs"
-                                      variant={sessionMode === 'select' ? 'filled' : 'light'}
-                                      onClick={() => setSessionMode('select')}
-                                    >
-                                      Pilih Sesi Sebelumnya
-                                    </Button>
-                                    <Button
-                                      size="xs"
-                                      variant={sessionMode === 'new' ? 'filled' : 'light'}
-                                      onClick={() => setSessionMode('new')}
-                                    >
-                                      Buat Sesi Baru
-                                    </Button>
-                                  </div>
-                                )}
-
-                                {sessionMode === 'select' && existingSessions.length > 0 ? (
-                                  <select
-                                    className="w-full border-2 border-blue-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-400"
-                                    value={form.session_name || ''}
-                                    onChange={(e) => {
-                                      const selected = existingSessions.find(s => s.session_name === e.target.value);
-                                      if (selected) {
-                                        setForm({
-                                          ...form,
-                                          session_name: selected.session_name,
-                                          session_date: selected.session_date,
-                                          start_time: selected.start_time,
-                                          end_time: selected.end_time
-                                        });
-                                      }
-                                    }}
-                                  >
-                                    <option value="">Pilih Sesi...</option>
-                                    {existingSessions.map((ses, idx) => (
-                                      <option key={idx} value={ses.session_name}>
-                                        {ses.session_name} - {ses.session_date} ({ses.start_time} - {ses.end_time})
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <>
-                                    <InputField
-                                      type="text"
-                                      label="Nama Sesi"
-                                      placeholder="Contoh: Sesi 1, Sesi Pagi, dll"
-                                      fullWidth
-                                      value={form.session_name || ""}
-                                      onChange={(e: any) => setForm({ ...form, session_name: e.target.value })}
-                                    />
-                                    <InputField
-                                      type="date"
-                                      label="Tanggal Sesi"
-                                      fullWidth
-                                      minDateVal={startDate ? startDate : undefined}
-                                      maxDateVal={endDate ? endDate : undefined}
-                                      value={form.session_date && form.session_date}
-                                      onChange={(e: any) => e && setForm({ ...form, session_date: e.toString() })}
-                                    />
-                                    <div className="grid grid-cols-2 gap-2">
-                                      <InputField
-                                        type="time"
-                                        label="Waktu Mulai"
-                                        fullWidth
-                                        value={form.start_time && form.start_time}
-                                        onChange={(e: any) => e && setForm({ ...form, start_time: e.toString() })}
-                                      />
-                                      <InputField
-                                        type="time"
-                                        label="Waktu Selesai"
-                                        fullWidth
-                                        value={form.end_time && form.end_time}
-                                        onChange={(e: any) => e && setForm({ ...form, end_time: e.toString() })}
-                                      />
-                                    </div>
-                                  </>
-                                )}
-                              </>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  )}
 
                   {isAdmin && (
                     <>
