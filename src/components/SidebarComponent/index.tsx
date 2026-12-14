@@ -1615,6 +1615,7 @@ import {
   faCogs,
   faSliders,
   faKey,
+  faWallet,
 } from "@fortawesome/free-solid-svg-icons";
 import Cookies from "js-cookie";
 import { faBell, faFileLines, faIdBadge, faCalendar, faArrowAltCircleRight, faMap, faArrowAltCircleLeft, faEdit, faMessage, IconDefinition, faUser } from "@fortawesome/free-regular-svg-icons";
@@ -1695,6 +1696,7 @@ const profileData: SidebarData[number]["submenu"] = [
 
 const sidebarData: SidebarData = [
   { id: 1, name: "Dashboard", icon: faHome, link: "/dashboard", role: "Creator", iconify: undefined },
+  { id: 13, name: "Withdraw", icon: faWallet, role: "Creator", link: "/dashboard/withdraw" },
   { id: 1, name: "Dashboard", icon: faHome, link: "/dashboard", role: "Staff", iconify: undefined },
   { id: 1, name: "Dashboard", icon: faHome, link: "/dashboard/admin", role: "Admin", iconify: undefined },
   { id: 1, name: "Event", iconify: "mdi:event-star", link: "/dashboard/admin/event", role: "Admin" },
@@ -2232,6 +2234,7 @@ const menuLabelKeys: Record<string, string> = {
   "Alamat Saya": "menu.myAddress",
   "Rekening Saya": "menu.myBankAccount",
   "Project Management": "menu.projectManagement",
+  "Withdraw": "menu.withdraw",
   "Microsite Settings": "menu.micrositeSettings",
 };
 
@@ -2499,6 +2502,12 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
     setCollapse(false);
   };
 
+  // Menu Withdraw ikut aktif di halaman form turunannya (/dashboard/withdraw/form).
+  const isMenuActive = (link?: string) =>
+    !!link &&
+    (router.pathname === link ||
+      (link === "/dashboard/withdraw" && router.pathname.startsWith("/dashboard/withdraw/")));
+
   return (
     <SidebarContext.Provider value={{ collapse }}>
       <div>
@@ -2600,7 +2609,7 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
               <>
                 {filteredSidebarData.map((el) => (
                   <Tooltip label={translateMenuLabel(el.name, t)} position="right" bg="white" c="gray.8" className={`shadow-lg ${collapse ? "!opacity-0" : ""}`} key={el.id}>
-                    <li key={el.id} className={`${router.pathname === el.link ? "bg-[#1b3a6a] border-l-3 border-white text-white" : "pl-[3px]  text-primary-light-200"} list-none transition-transform-colors`}>
+                    <li key={el.id} className={`${isMenuActive(el.link) ? "bg-[#1b3a6a] border-l-3 border-white text-white" : "pl-[3px]  text-primary-light-200"} list-none transition-transform-colors`}>
                       {el.link ? (
                         <Link href={el.link} className="" onClick={handleItemClick}>
                           <div className="flex px-5 items-center hover:bg-[#1b3a6a] py-3">
@@ -2646,7 +2655,7 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
                             .map((subEl, i) => (
                               <li
                                 key={i}
-                                className={`list-none ${openMenu[el.id] && visible ? "visible opacity-100" : "invisible opacity-0"} ${router.pathname === subEl.link ? "bg-[#1b3a6a] border-l-3 border-white text-white" : "pl-[3px] hover:bg-[#1b3a6a] text-primary-light-200"
+                                className={`list-none ${openMenu[el.id] && visible ? "visible opacity-100" : "invisible opacity-0"} ${isMenuActive(subEl.link) ? "bg-[#1b3a6a] border-l-3 border-white text-white" : "pl-[3px] hover:bg-[#1b3a6a] text-primary-light-200"
                                   } py-3 transition-transform-colors-opacity`}
                               >
                                 {subEl.submenu ? (

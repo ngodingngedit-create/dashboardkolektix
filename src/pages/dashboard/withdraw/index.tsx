@@ -13,6 +13,7 @@ import {
   Divider,
   Flex,
   Loader,
+  Modal,
   NumberFormatter,
   ScrollArea,
   Select,
@@ -22,7 +23,7 @@ import {
   Title,
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
-import { useListState } from "@mantine/hooks";
+import { useDisclosure, useListState } from "@mantine/hooks";
 import useLoggedUser from "@/utils/useLoggedUser";
 import { formatDate } from "@/utils/useFormattedDate";
 import fetch from "@/utils/fetch";
@@ -115,6 +116,8 @@ const WithDraw = () => {
   const [dateFrom, setDateFrom] = useState<Date | null>(null);
   const [dateTo, setDateTo] = useState<Date | null>(null);
   const [page, setPage] = useState(1);
+  const [selectedWithdraw, setSelectedWithdraw] = useState<WithdrawHistory | null>(null);
+  const [detailOpened, { open: openDetail, close: closeDetail }] = useDisclosure(false);
 
   const creatorId = user?.has_creator?.id;
 
@@ -328,8 +331,12 @@ const WithDraw = () => {
           </Alert>
         ) : (
           <>
-            <ScrollArea>
-              <Table highlightOnHover verticalSpacing="sm" className="min-w-[800px]">
+            <ScrollArea
+              key={`${page}-${categoryFilter}-${dateFrom?.toISOString() ?? ""}-${dateTo?.toISOString() ?? ""}`}
+              type="always"
+              h={348}
+            >
+              <Table highlightOnHover verticalSpacing="sm" stickyHeader stickyHeaderOffset={0} className="min-w-[800px]">
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Tanggal</Table.Th>
@@ -337,7 +344,7 @@ const WithDraw = () => {
                     <Table.Th>Bank & Rekening Tujuan</Table.Th>
                     <Table.Th>Nominal</Table.Th>
                     <Table.Th>Status</Table.Th>
-                    <Table.Th ta="center">Aksi</Table.Th>
+                    <Table.Th ta="center">Detail</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -382,9 +389,18 @@ const WithDraw = () => {
                           </Badge>
                         </Table.Td>
                         <Table.Td ta="center">
-                          <Button variant="subtle" size="xs" color="blue" radius="xl">
-                            <FontAwesomeIcon icon={faEye} />
-                          </Button>
+                          <Button
+                            variant="subtle"
+                            size="xs"
+                            color="blue"
+                            radius="xl"
+                            aria-label="Detail"
+                            leftSection={<FontAwesomeIcon icon={faEye} />}
+                            onClick={() => {
+                              setSelectedWithdraw(e);
+                              openDetail();
+                            }}
+                          />
                         </Table.Td>
                       </Table.Tr>
                     );
@@ -407,10 +423,70 @@ const WithDraw = () => {
     </Card>
   );
 
+  const renderDetailModal = () => {
+    const item = selectedWithdraw;
+    const formattedDate = item
+      ? new Date(item.created_at).toLocaleDateString("id-ID", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        })
+      : "-";
+    const rows: { label: string; value: React.ReactNode }[] = item
+      ? [
+          { label: "Invoice", value: item.invoice_no || "—" },
+          { label: "Tanggal", value: formattedDate },
+          { label: "Kategori", value: getCategoryLabel(item) },
+          {
+            label: "Nominal",
+            value: <NumberFormatter value={item.amount} prefix="Rp " thousandSeparator="." decimalSeparator="," />,
+          },
+          {
+            label: "Status",
+            value: (
+              <Badge color={getStatusColor(item.transaction_status_id)} variant="light">
+                {getStatusText(item.transaction_status_id)}
+              </Badge>
+            ),
+          },
+          { label: "Bank Tujuan", value: item.bank?.type_bank ?? "Bank" },
+          {
+            label: "Nomor Rekening",
+            value: item.bank?.account_number ?? (item.bank_account?.toString() ?? "—"),
+          },
+          { label: "Rekening a.n", value: item.bank?.account_name ?? item.name ?? "—" },
+        ]
+      : [];
+
+    return (
+      <Modal opened={detailOpened} onClose={closeDetail} title="Detail Withdraw" centered radius="lg">
+        <Stack gap="md">
+          {rows.map((row) => (
+            <Flex key={row.label} justify="space-between" align="center" gap="md">
+              <Text size="sm" c="dimmed">
+                {row.label}
+              </Text>
+              <Text size="sm" fw={600} ta="right">
+                {row.value}
+              </Text>
+            </Flex>
+          ))}
+          <Divider />
+          <Flex justify="flex-end">
+            <Button variant="light" color="gray" onClick={closeDetail}>
+              Tutup
+            </Button>
+          </Flex>
+        </Stack>
+      </Modal>
+    );
+  };
+
   return (
     <div className="p-[20px] md:p-[30px] text-black flex flex-col gap-[25px]">
       {renderSaldoCard()}
       {renderHistoryTable()}
+      {renderDetailModal()}
     </div>
   );
 };

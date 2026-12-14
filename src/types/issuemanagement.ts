@@ -1,6 +1,7 @@
 export interface UserMember {
   user_id: number;
   role: string;
+  name?: string;
 }
 
 export interface Label {
@@ -12,6 +13,7 @@ export interface Label {
 export interface Comment {
   user_id: number;
   comment: string;
+  name?: string;
 }
 
 export interface Issue {
@@ -44,4 +46,34 @@ export interface Project {
   members: UserMember[];
   labels: Label[];
   board: Board;
+}
+
+// --- Bentuk respons GET my-projects (paginated: data.data[]) ---
+export interface ApiProjectMemberUser {
+  id: number;
+  name?: string | null;
+}
+
+export interface ApiProjectMember {
+  id?: number;
+  project_id?: number;
+  user_id: number;
+  role: string;
+  has_user?: ApiProjectMemberUser | null;
+  user?: ApiProjectMemberUser | null;
+}
+
+export interface ApiProject {
+  id: number;
+  creator_id: number;
+  slug_url?: string | null;
+  slug?: string | null;
+  name: string;
+  description?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  boards_count?: number;
+  members_count?: number;
+  issues_count?: number;
+  members?: ApiProjectMember[];
 }
