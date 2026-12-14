@@ -1274,6 +1274,42 @@ type PaymentMethodInfo = {
   color: string;
 } | null;
 
+// Lokasi tiket tour: utamakan field eksplisit bila backend mengirimnya,
+// selain itu parse dari nama tiket (mis. "VIP - Jakarta" -> "Jakarta",
+// "VIP (Jakarta)" -> "Jakarta", "VIP Jakarta" -> "Jakarta").
+const getTicketLocation = (ticket: any): string => {
+  const eventTicket = ticket?.has_event_ticket ?? {};
+  const explicit = eventTicket.location_city || eventTicket.ticket_location || eventTicket.location || ticket?.location_city;
+  if (typeof explicit === "string" && explicit.trim()) {
+    return explicit.trim();
+  }
+  const name = typeof eventTicket.name === "string" ? eventTicket.name.trim() : "";
+  if (!name) return "-";
+  const paren = name.match(/\(([^)]+)\)\s*$/);
+  if (paren) return paren[1].trim();
+  const parts = name.split(/\s+[-–—•/]\s+/).map((p: string) => p.trim()).filter(Boolean);
+  if (parts.length > 1) return parts[parts.length - 1];
+  const words = name.split(/\s+/).filter(Boolean);
+  return words.length > 1 ? words[words.length - 1] : name;
+};
+
+// Tanggal tour (penyelenggaraan di kota terkait) dari payload tiket.
+// Sumbernya strict dari event_schedule_date, dinormalisasi ke "YYYY-MM-DD".
+// Berbeda dengan tanggal pembelian transaksi.
+const getTicketTourDate = (ticket: any): string | null => {
+  const raw = ticket?.has_event_ticket?.event_schedule_date || ticket?.event_schedule_date;
+  if (!raw) return null;
+  const parsed = moment(raw);
+  return parsed.isValid() ? parsed.format("YYYY-MM-DD") : null;
+};
+
+// Flag bundling bisa berada di baris tiket transaksi atau di definisi tiketnya.
+const getTicketBundling = (ticket: any): { isBundling: boolean; bundlingQty: number } => {
+  const isBundling = Number(ticket?.is_bundling ?? ticket?.has_event_ticket?.is_bundling ?? 0) === 1;
+  const bundlingQty = Number(ticket?.bundling_qty ?? ticket?.has_event_ticket?.bundling_qty ?? 0);
+  return { isBundling, bundlingQty };
+};
+
 const Merch = () => {
   const router = useRouter();
   const { t } = useTranslation();
@@ -1287,6 +1323,9 @@ const Merch = () => {
   const [availableTickets, setAvailableTickets] = useState<{ value: string; label: string }[]>([{ value: "all", label: t('report.allTickets') }]);
   const [selectedSession, setSelectedSession] = useState<string>("all");
   const [availableSessions, setAvailableSessions] = useState<{ value: string; label: string }[]>([{ value: "all", label: t('report.allSessions') }]);
+  const [selectedLocation, setSelectedLocation] = useState<string>("all");
+  const [availableLocations, setAvailableLocations] = useState<{ value: string; label: string }[]>([{ value: "all", label: t('report.allLocations') }]);
+  const [selectedTourDate, setSelectedTourDate] = useState<string>("all");
   const [transactionStatus, setTransactionStatus] = useState<TransactionStatusResponse[]>([]);
   const [loading, setLoading] = useListState<string>();
   const [loadingEventData, setLoadingEventData] = useState(false);
@@ -1350,6 +1389,20 @@ const Merch = () => {
   }, [allDataList]);
 
   useEffect(() => {
+    const locations = new Set<string>();
+    allDataList.forEach((t) => {
+      t.tickets?.forEach((ticket: any) => {
+        const loc = getTicketLocation(ticket);
+        if (loc && loc !== "-") {
+          locations.add(loc);
+        }
+      });
+    });
+    const locationArray = Array.from(locations).map((s) => ({ value: s, label: s }));
+    setAvailableLocations([{ value: "all", label: t('report.allLocations') }, ...locationArray]);
+  }, [allDataList]);
+
+  useEffect(() => {
     setIsr(true);
   }, []);
 
@@ -1365,21 +1418,85 @@ const Merch = () => {
     }
   }, [selectedEvent]);
 
+  // Opsi tanggal tour: hanya tanggal yang ada pada daftar tiket event terpilih,
+  // mengikuti lokasi terpilih bila ada (fallback: tanggal pada tiket transaksi).
+  const availableTourDates = useMemo(() => {
+    const currentEvent: any = eventList.find((e) => e.id === selectedEvent);
+    const defs: any[] = currentEvent?.has_event_ticket || [];
+    const fallbackEvent: any = allDataList[0]?.has_event || null;
+    const tourVal = currentEvent?.is_tour !== undefined ? currentEvent?.is_tour : fallbackEvent?.is_tour;
+    const isTourEvent = tourVal === true || Number(tourVal) === 1;
+
+    const dateSet = new Set<string>();
+    if (defs.length) {
+      defs.forEach((def: any) => {
+        if (isTourEvent && selectedLocation !== "all" && getTicketLocation({ has_event_ticket: def }) !== selectedLocation) return;
+        const d = getTicketTourDate({ has_event_ticket: def });
+        if (d) dateSet.add(d);
+      });
+    }
+    if (!dateSet.size) {
+      allDataList.forEach((trx) => {
+        trx.tickets?.forEach((ticket: any) => {
+          if (isTourEvent && selectedLocation !== "all" && getTicketLocation(ticket) !== selectedLocation) return;
+          const d = getTicketTourDate(ticket);
+          if (d) dateSet.add(d);
+        });
+      });
+    }
+    const sorted = Array.from(dateSet).sort();
+    return [
+      { value: "all", label: t('report.allTourDates') },
+      ...sorted.map((d) => ({ value: d, label: moment(d).format("DD MMM YYYY") })),
+    ];
+  }, [eventList, selectedEvent, selectedLocation, allDataList, t]);
+
+  // Peta tanggal tour (event_schedule_date) dari definisi tiket event terpilih,
+  // dipakai sebagai fallback bila payload transaksi tidak menyertakan field tsb.
+  const eventTicketTourDateMap = useMemo(() => {
+    const map = new Map<string, string>();
+    const currentEvent: any = eventList.find((e) => e.id === selectedEvent);
+    const defs: any[] = currentEvent?.has_event_ticket || [];
+    defs.forEach((def: any) => {
+      const d = getTicketTourDate({ has_event_ticket: def });
+      if (!d) return;
+      if (def?.id !== undefined && def?.id !== null) {
+        map.set(`id:${String(def.id)}`, d);
+      }
+      if (typeof def?.name === "string" && def.name.trim()) {
+        map.set(`name:${def.name.trim().toLowerCase()}`, d);
+      }
+    });
+    return map;
+  }, [eventList, selectedEvent]);
+
   useDidUpdate(() => {
     if (selectedEvent && eventList.length > 0) {
-      const currentEvent = eventList.find((e) => e.id === selectedEvent);
+      const currentEvent: any = eventList.find((e) => e.id === selectedEvent);
       if (currentEvent?.has_event_ticket?.length) {
-        const ticketNames = Array.from(new Set(currentEvent.has_event_ticket.map((ticket) => ticket.name)));
+        // Event tour: opsi jenis tiket mengikuti lokasi yang terpilih
+        const fallbackEvent: any = allDataList[0]?.has_event || null;
+        const tourVal = currentEvent?.is_tour !== undefined ? currentEvent?.is_tour : fallbackEvent?.is_tour;
+        const isTourEvent = tourVal === true || Number(tourVal) === 1;
+        const tourDateStr = selectedTourDate !== "all" ? selectedTourDate : null;
+        const filteredTickets = isTourEvent
+          ? currentEvent.has_event_ticket.filter((ticket: any) =>
+              (selectedLocation === "all" || getTicketLocation({ has_event_ticket: ticket }) === selectedLocation) &&
+              (!tourDateStr || getTicketTourDate({ has_event_ticket: ticket }) === tourDateStr))
+          : currentEvent.has_event_ticket;
+        const ticketNames = Array.from(new Set(filteredTickets.map((ticket: any) => ticket.name)));
         const ticketsArray = ticketNames.map((name) => ({
-          value: name,
-          label: name,
+          value: name as string,
+          label: name as string,
         }));
         setAvailableTickets([{ value: "all", label: t('report.allTickets') }, ...ticketsArray]);
+        // Reset pilihan tiket bila tidak tersedia di daftar baru (mis. setelah pindah lokasi)
+        setSelectedTicket((prev) => (prev === "all" || ticketNames.includes(prev as never) ? prev : "all"));
       } else {
         setAvailableTickets([{ value: "all", label: t('report.allTickets') }]);
       }
     }
-  }, [selectedEvent, eventList]);
+  }, [selectedEvent, eventList, selectedLocation, selectedTourDate, allDataList]);
 
   const getEventData = async () => {
     setLoadingEventData(true);
@@ -1750,7 +1867,7 @@ const Merch = () => {
   useDidUpdate(() => {
     setCurrentPage(1);
     setPemesanPage(1);
-  }, [selectedTicket, selectedSession, selectedStatus, transactionSegment, searchValue, selectedDate]);
+  }, [selectedTicket, selectedSession, selectedLocation, selectedTourDate, selectedStatus, transactionSegment, searchValue, selectedDate]);
 
   const [sortBy, setSortBy] = useState<string>("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -1763,6 +1880,24 @@ const Merch = () => {
       setSortDir("asc");
     }
   };
+
+  // Flags event untuk menentukan kolom/filter dinamis (dipakai juga oleh filteredDataList)
+  const selectedEventFlags = useMemo(() => {
+    const evt: any = eventList.find((e) => e.id === selectedEvent) || null;
+    const fallback: any = allDataList[0]?.has_event || null;
+    const get = (key: string) => {
+      const val = evt?.[key] !== undefined ? evt?.[key] : fallback?.[key];
+      return val === true || Number(val) === 1;
+    };
+    return {
+      is_session: get("is_session"),
+      is_domisili: get("is_domisili"),
+      is_age: get("is_age"),
+      is_church: get("is_church"),
+      is_ministryrole: get("is_ministryrole"),
+      is_tour: get("is_tour"),
+    };
+  }, [eventList, selectedEvent, allDataList]);
 
   // Proses filter secara lokal (karena ambil sekaligus)
   const filteredDataList = useMemo(() => {
@@ -1781,6 +1916,21 @@ const Merch = () => {
     // Filter by Session
     if (selectedSession !== "all") {
       result = result.filter(e => e.tickets?.some((t: any) => t.event_session?.session_name === selectedSession));
+    }
+
+    // Filter by Lokasi (khusus event tour, dari nama/field tiket)
+    if (selectedEventFlags.is_tour && selectedLocation !== "all") {
+      result = result.filter(e => e.tickets?.some((t: any) => getTicketLocation(t) === selectedLocation));
+    }
+
+    // Filter by Tanggal Tour (khusus event tour, tanggal penyelenggaraan dari tiket)
+    if (selectedEventFlags.is_tour && selectedTourDate !== "all") {
+      result = result.filter(e => e.tickets?.some((t: any) => {
+        const tourDate = getTicketTourDate(t)
+          || eventTicketTourDateMap.get(`id:${String(t.event_ticket_id)}`)
+          || (t.has_event_ticket?.name ? eventTicketTourDateMap.get(`name:${String(t.has_event_ticket.name).trim().toLowerCase()}`) : undefined);
+        return tourDate === selectedTourDate;
+      }));
     }
 
     // Filter by Status
@@ -1811,11 +1961,29 @@ const Merch = () => {
     }
 
     return result;
-  }, [allDataList, transactionSegment, selectedTicket, selectedSession, selectedStatus, searchValue, selectedDate]);
+  }, [allDataList, transactionSegment, selectedTicket, selectedSession, selectedLocation, selectedTourDate, selectedStatus, searchValue, selectedDate, selectedEventFlags, eventTicketTourDateMap]);
 
   const itemsPerPageLocal = 20;
   const currentTotal = filteredDataList.length;
   const lastPageLocal = Math.ceil(currentTotal / itemsPerPageLocal) || 1;
+
+  // Peta bundling dari definisi tiket event terpilih.
+  // Payload transaksi tidak selalu menyertakan is_bundling/bundling_qty,
+  // jadi deteksi bundling diambil dari definisi tiketnya (kunci id + fallback nama).
+  const eventTicketBundlingMap = useMemo(() => {
+    const map = new Map<string, { isBundling: boolean; bundlingQty: number }>();
+    const currentEvent: any = eventList.find((e) => e.id === selectedEvent);
+    const defs: any[] = currentEvent?.has_event_ticket || [];
+    defs.forEach((def: any) => {
+      if (def?.id !== undefined && def?.id !== null) {
+        map.set(`id:${String(def.id)}`, getTicketBundling(def));
+      }
+      if (typeof def?.name === "string" && def.name.trim()) {
+        map.set(`name:${def.name.trim().toLowerCase()}`, getTicketBundling(def));
+      }
+    });
+    return map;
+  }, [eventList, selectedEvent]);
 
   // Proses data untuk tabel transaksi (di sliced)
   const processedTransactionData = useMemo(() => {
@@ -1872,7 +2040,46 @@ const Merch = () => {
         telepon: pemesanIdentity?.no_telp || "-",
         invoice: transaction.invoice_no || "-",
         tiket: ticketName,
-        qty: transaction.tickets?.map((ticket) => ticket.qty_ticket || 0).join(", ") || "-",
+        qty: transaction.tickets?.length ? (
+          <Stack gap={4} align="center">
+            {transaction.tickets.map((ticket: any, ticketIndex: number) => {
+              const fromTicket = getTicketBundling(ticket);
+              const fromDefinition =
+                eventTicketBundlingMap.get(`id:${String(ticket.event_ticket_id)}`) ||
+                (ticket.has_event_ticket?.name
+                  ? eventTicketBundlingMap.get(`name:${String(ticket.has_event_ticket.name).trim().toLowerCase()}`)
+                  : undefined);
+              const { isBundling, bundlingQty } = fromTicket.isBundling ? fromTicket : (fromDefinition ?? fromTicket);
+              return (
+                <Flex key={ticketIndex} align="center" justify="center">
+                  {isBundling ? (
+                    <Tooltip label={t('report.bundlingTooltip', { qty: bundlingQty })} withArrow position="top">
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          minWidth: 28,
+                          padding: '2px 8px',
+                          borderRadius: 9999,
+                          backgroundColor: '#fab005',
+                          color: '#212529',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        {ticket.qty_ticket || 0}
+                      </span>
+                    </Tooltip>
+                  ) : (
+                    <Text size="sm">{ticket.qty_ticket || 0}</Text>
+                  )}
+                </Flex>
+              );
+            })}
+          </Stack>
+        ) : "-",
         sesi: ticketSesi,
         harga: `Rp ${Math.max((Number(transaction.total_price) || 0) - (Number((transaction as any).total_voucher) || 0), 0).toLocaleString("id-ID")}`,
         domisili: ticketDomisili,
@@ -1955,24 +2162,7 @@ const Merch = () => {
     }
 
     return result;
-  }, [filteredDataList, transactionStatus, sortBy, sortDir, currentPage]);
-
-  // Flags event untuk menentukan kolom dinamis pada tabel pemesan
-  const selectedEventFlags = useMemo(() => {
-    const evt: any = eventList.find((e) => e.id === selectedEvent) || null;
-    const fallback: any = allDataList[0]?.has_event || null;
-    const get = (key: string) => {
-      const val = evt?.[key] !== undefined ? evt?.[key] : fallback?.[key];
-      return val === 1 || val === true;
-    };
-    return {
-      is_session: get("is_session"),
-      is_domisili: get("is_domisili"),
-      is_age: get("is_age"),
-      is_church: get("is_church"),
-      is_ministryrole: get("is_ministryrole"),
-    };
-  }, [eventList, selectedEvent, allDataList]);
+  }, [filteredDataList, transactionStatus, sortBy, sortDir, currentPage, eventTicketBundlingMap]);
 
   // Proses data untuk tabel pemesan
   const processedPemesanData = useMemo(() => {
@@ -2125,29 +2315,49 @@ const Merch = () => {
     return list.map((item, index) => ({ ...item, no: index + 1 }));
   }, [filteredDataList, sortBy, sortDir]);
 
+  // Statistik mengikuti filter: semua kartu dihitung dari filteredDataList
   const salesStatistics = useMemo(() => {
-    const validTransactions = allDataList.filter((t: any) =>
-      t.transaction_status_id === 2
+    const paidTransactions = filteredDataList.filter((t: any) =>
+      Number(t.transaction_status_id) === 2
     );
 
-    const totalTicketsPaid = validTransactions.reduce((sum, transaction) => {
+    const totalTicketsPaid = paidTransactions.reduce((sum, transaction) => {
       if (transaction.tickets) {
-        return sum + transaction.tickets.reduce((ticketSum: any, ticket: any) => ticketSum + (ticket.qty_ticket || 1), 0);
+        return sum + transaction.tickets.reduce((ticketSum: any, ticket: any) => ticketSum + (Number(ticket.qty_ticket) || 0), 0);
       }
       return sum;
     }, 0);
 
-    const pendingTransactions = eventData?.total_unpaid || 0;
-    const totalCheckin = dataListEticket?.filter((e) => Boolean(e.is_checkin)).length || 0;
+    const totalCheckin = filteredDataList.reduce((sum, transaction) => {
+      const etickets = Array.isArray((transaction as any).etickets) ? (transaction as any).etickets : [];
+      if (etickets.length > 0) {
+        return sum + etickets.filter((e: any) => Boolean(e.is_checkin)).length;
+      }
+      // Fallback bila payload tidak membawa etickets: pakai status checkin per tiket
+      if (transaction.tickets) {
+        return sum + transaction.tickets.reduce((ticketSum: any, ticket: any) =>
+          ticketSum + (Number(ticket.ticket_checkin_status) === 1 ? (Number(ticket.qty_ticket) || 1) : 0), 0);
+      }
+      return sum;
+    }, 0);
 
     return {
-      pendingTransactions,
+      pendingTransactions: filteredDataList.length - paidTransactions.length,
       totalTicketsPaid,
-      totalTransactions: validTransactions.length,
-      totalTransactionsAll: allDataList.length,
+      totalTransactions: paidTransactions.length,
+      totalTransactionsAll: filteredDataList.length,
       totalCheckin,
     };
-  }, [allDataList, eventData, dataListEticket]);
+  }, [filteredDataList]);
+
+  // Total qty keseluruhan dari semua data hasil filter (semua halaman)
+  const totalQtyFiltered = useMemo(() =>
+    filteredDataList.reduce((sum, transaction) => {
+      if (transaction.tickets) {
+        return sum + transaction.tickets.reduce((ticketSum: any, ticket: any) => ticketSum + (Number(ticket.qty_ticket) || 0), 0);
+      }
+      return sum;
+    }, 0), [filteredDataList]);
 
   const exportToExcel = (exportStatus?: string) => {
     try {
@@ -2169,6 +2379,25 @@ const Merch = () => {
           }
           if (selectedSession !== "all") {
             result = result.filter(e => e.tickets?.some((t: any) => t.event_session?.session_name === selectedSession));
+          }
+          if (selectedEventFlags.is_tour && selectedLocation !== "all") {
+            result = result.filter(e => e.tickets?.some((t: any) => getTicketLocation(t) === selectedLocation));
+          }
+          if (selectedEventFlags.is_tour && selectedTourDate !== "all") {
+            result = result.filter(e => e.tickets?.some((t: any) => {
+              const tourDate = getTicketTourDate(t)
+                || eventTicketTourDateMap.get(`id:${String(t.event_ticket_id)}`)
+                || (t.has_event_ticket?.name ? eventTicketTourDateMap.get(`name:${String(t.has_event_ticket.name).trim().toLowerCase()}`) : undefined);
+              return tourDate === selectedTourDate;
+            }));
+          }
+          if (selectedDate) {
+            const targetDate = moment(selectedDate).format("YYYY-MM-DD");
+            result = result.filter(e => {
+              const trxDateRaw = e.payment_date || e.created_at;
+              if (!trxDateRaw) return false;
+              return moment(trxDateRaw).format("YYYY-MM-DD") === targetDate;
+            });
           }
           if (exportStatus !== "all") {
             result = result.filter(e => String(e.transaction_status_id) === exportStatus);
@@ -2463,6 +2692,8 @@ const Merch = () => {
                   setSelectedEvent(selectedId);
                   setSelectedTicket("all");
                   setSelectedSession("all");
+                  setSelectedLocation("all");
+                  setSelectedTourDate("all");
                   setSelectedStatus("all");
                   setTransactionSegment("all");
                   setSearchValue("");
@@ -2481,6 +2712,36 @@ const Merch = () => {
               clearable
               size="sm"
             />
+
+            {/* Filter Lokasi - Hanya tampil jika event tour (is_tour) dan ada lebih dari satu lokasi; diletakkan sebelum Jenis Tiket karena opsi tiket mengikuti lokasi */}
+            {selectedEventFlags.is_tour && availableLocations.length > 1 && (
+              <Select
+                label={t('report.filterLocation')}
+                value={selectedLocation}
+                data={availableLocations}
+                onChange={(value) => { if (value) { setSelectedLocation(value); setSelectedTourDate("all"); setSelectedTicket("all"); } }}
+                placeholder={t('report.allLocations')}
+                styles={{ label: { fontSize: '11px', fontWeight: 600, color: '#868e96', marginBottom: 4 } }}
+                w={155}
+                className="shrink-0"
+                size="sm"
+              />
+            )}
+
+            {/* Filter Tanggal Tour - Hanya tampil jika event tour (is_tour) dan ada lebih dari satu tanggal pada daftar tiket; setelah lokasi, sebelum Jenis Tiket */}
+            {selectedEventFlags.is_tour && availableTourDates.length > 1 && (
+              <Select
+                label={t('report.filterTourDate')}
+                value={selectedTourDate}
+                data={availableTourDates}
+                onChange={(value) => { if (value) { setSelectedTourDate(value); setSelectedTicket("all"); } }}
+                placeholder={t('report.allTourDates')}
+                styles={{ label: { fontSize: '11px', fontWeight: 600, color: '#868e96', marginBottom: 4 } }}
+                w={165}
+                className="shrink-0"
+                size="sm"
+              />
+            )}
 
             {/* Filter Jenis Tiket */}
             <Select
@@ -2623,6 +2884,19 @@ const Merch = () => {
                     </tr>
                   )}
                 </tbody>
+                {processedTransactionData.length > 0 && (
+                  <tfoot>
+                    <tr style={{ borderTop: '2px solid #e8e8e8', backgroundColor: '#f5f7fa' }}>
+                      <td colSpan={7} style={{ padding: '10px 14px', textAlign: 'right' }}>
+                        <Text size="sm" fw={700}>{t('report.totalQty')}</Text>
+                      </td>
+                      <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                        <Text size="sm" fw={700}>{totalQtyFiltered.toLocaleString("id-ID")}</Text>
+                      </td>
+                      <td colSpan={4 + (selectedEventFlags.is_session ? 1 : 0) + (selectedEventFlags.is_domisili ? 1 : 0)} />
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </Box>
             )}

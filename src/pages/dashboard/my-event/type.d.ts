@@ -85,6 +85,8 @@ export type TransactionListResponse = {
     subtotal_price: number;
     payment_status: string;
     ticket_checkin_status: number;
+    is_bundling?: number;
+    bundling_qty?: number | null;
     created_by: null | number;
     updated_by: null | number;
     created_at: string;
@@ -117,6 +119,8 @@ export type TransactionListResponse = {
       max_buy_ticket: null | number;
       ticket_sold: null | number;
       ticket_type: null | object; // Can define a specific structure if exists for ticket types.
+      is_bundling?: number;
+      bundling_qty?: number | null;
     };
     event_session?: any;
   }>;
@@ -175,6 +179,7 @@ export type EventListResponse = {
   location_city: string;
   location_address: string;
   location_map: string;
+  is_tour?: number;
   longitude: null | string;
   latitude: null | string;
   is_name: number;
@@ -273,6 +278,8 @@ export type EventListResponse = {
     max_buy_ticket: null | number;
     ticket_sold: null | number;
     ticket_type: string;
+    is_bundling?: number;
+    bundling_qty?: number | null;
   }>;
 
   has_event_format: null | object; // Can define a specific structure if exists for event formats.
