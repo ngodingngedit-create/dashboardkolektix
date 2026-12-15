@@ -78,6 +78,22 @@ const getInitials = (name?: string | null): string => {
     return initials.trim().toUpperCase() || "—";
 };
 
+// Warna avatar workspace deterministik dari seed nama/id — dipakai sidebar & ringkasan form.
+const WORKSPACE_AVATAR_STYLES = [
+    "bg-blue-100 text-blue-700",
+    "bg-emerald-100 text-emerald-700",
+    "bg-amber-100 text-amber-700",
+    "bg-rose-100 text-rose-700",
+    "bg-violet-100 text-violet-700",
+    "bg-cyan-100 text-cyan-700",
+];
+const workspaceAvatarStyle = (seed?: string | null): string => {
+    const s = (seed ?? "").trim();
+    if (!s) return WORKSPACE_AVATAR_STYLES[0];
+    const sum = s.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    return WORKSPACE_AVATAR_STYLES[sum % WORKSPACE_AVATAR_STYLES.length];
+};
+
 const defaultBoardLists = (): Project["board"]["lists"] => ([
     { name: "To Do", position: 1, issues: [] },
     { name: "In Progress", position: 2, issues: [] },
@@ -86,18 +102,25 @@ const defaultBoardLists = (): Project["board"]["lists"] => ([
 
 const cloneProject = (project: Project): Project => JSON.parse(JSON.stringify(project)) as Project;
 
-// Satu bentuk payload untuk POST, PUT, dan autosave board — field di-petik
-// eksplisit (allowlist), nama kolom di-trim, position dinormalisasi mengikuti urutan.
+// ID dari server boleh number atau string numerik — normalisasi ke number,
+// nilai lain dianggap tidak ada (jangan pernah dibuat-buat).
+const toPayloadId = (value: unknown): number | undefined => {
+    if (value == null || value === "") return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+};
+
+// Satu bentuk payload untuk POST, PUT, dan autosave board — persis kontrak API:
+// tanpa id/slug_url project di body (id project ada di URL), member & comment
+// hanya {user_id, role} / {user_id, comment}. id issue/comment hanya disertakan
+// bila benar-benar berasal dari server.
 const buildProjectPayload = (project: Project): Project => ({
-    id: project.id,
-    slug_url: project.slug_url,
     name: project.name,
     description: project.description,
     creator_id: project.creator_id,
     members: (project.members ?? []).map((m) => ({
         user_id: m.user_id,
         role: m.role,
-        ...(m.name ? { name: m.name } : {}),
     })),
     labels: (project.labels ?? []).map((l) => ({ key: l.key, name: l.name, color: l.color })),
     board: {
@@ -105,19 +128,25 @@ const buildProjectPayload = (project: Project): Project => ({
         lists: (project.board.lists ?? []).map((list, i) => ({
             name: list.name.trim(),
             position: i + 1,
-            issues: (list.issues ?? []).map((issue) => ({
-                ...(issue.id != null ? { id: issue.id } : {}),
-                title: issue.title,
-                description: issue.description,
-                priority: issue.priority,
-                assignees: [...(issue.assignees ?? [])],
-                labels: [...(issue.labels ?? [])],
-                comments: (issue.comments ?? []).map((c) => ({
-                    user_id: c.user_id,
-                    comment: c.comment,
-                    ...(c.name ? { name: c.name } : {}),
-                })),
-            })),
+            issues: (list.issues ?? []).map((issue) => {
+                const issueId = toPayloadId(issue.id);
+                return {
+                    ...(issueId != null ? { id: issueId } : {}),
+                    title: issue.title,
+                    description: issue.description,
+                    priority: issue.priority,
+                    assignees: [...(issue.assignees ?? [])],
+                    labels: [...(issue.labels ?? [])],
+                    comments: (issue.comments ?? []).map((c) => {
+                        const commentId = toPayloadId(c.id);
+                        return {
+                            ...(commentId != null ? { id: commentId } : {}),
+                            user_id: c.user_id,
+                            comment: c.comment,
+                        };
+                    }),
+                };
+            }),
         })),
     },
 });
@@ -146,8 +175,24 @@ const moveIssueInLists = (
 
 // --- Sub-components ---
 
-const WorkspaceSidebar = ({ projects, selectedProject, onSelect, mobileOpen, onCloseMobile }: any) => {
-    const { t } = useTranslation();
+const WorkspaceSidebar = ({ projects, selectedProject, onSelect, mobileOpen, onCloseMobile, collapsed, onToggleCollapsed, onCreateWorkspace }: any) => {
+    const { t, i18n } = useTranslation();
+    const railCollapsed = Boolean(collapsed) && !mobileOpen;
+    const [showAllWorkspaces, setShowAllWorkspaces] = useState(false);
+    const MAX_VISIBLE_WORKSPACES = 8;
+    let visibleProjects = projects;
+    if (!railCollapsed && !showAllWorkspaces && Array.isArray(projects) && projects.length > MAX_VISIBLE_WORKSPACES) {
+        visibleProjects = projects.slice(0, MAX_VISIBLE_WORKSPACES);
+        if (selectedProject && !visibleProjects.some((p: any) => p.id === selectedProject.id)) {
+            const activeProject = projects.find((p: any) => p.id === selectedProject.id);
+            if (activeProject) visibleProjects = [...visibleProjects, activeProject];
+        }
+    }
+    const listProjects = railCollapsed ? projects : visibleProjects;
+    const handleCreate = () => {
+        onCreateWorkspace?.();
+        onCloseMobile?.();
+    };
     return (
         <>
             {/* Mobile backdrop */}
@@ -157,47 +202,136 @@ const WorkspaceSidebar = ({ projects, selectedProject, onSelect, mobileOpen, onC
                     onClick={onCloseMobile}
                 />
             )}
-            <div className={`w-[280px] bg-slate-50 text-slate-600 flex-col h-full border-r border-light-grey hidden md:flex ${mobileOpen ? '!flex fixed inset-y-0 left-0 z-[1150] shadow-2xl' : ''}`}>
-            <div className="p-4 border-b border-light-grey bg-white">
-                <div className="flex items-center gap-2.5 px-2">
-                    <Image src="/images/logo.png" alt="Kolektix Logo" width={32} height={32} className="object-contain shrink-0" />
-                    <div className="flex flex-col leading-none">
-                        <span className="font-bold text-[15px] text-slate-900 tracking-tight leading-tight">{t("issue.work")}</span>
-                        <span className="text-[10px] font-bold uppercase text-slate-400 tracking-[0.2em] leading-none mt-1">{t("issue.spaces")}</span>
+            <div className={`${railCollapsed ? 'w-[76px]' : 'w-[280px]'} bg-[#f8fafd] text-slate-600 flex-col h-full border-r border-light-grey hidden md:flex transition-all duration-300 ${mobileOpen ? '!flex fixed inset-y-0 left-0 z-[1150] shadow-2xl !w-[280px]' : ''}`}>
+                <div className={railCollapsed ? 'px-2 pt-4' : 'px-4 pt-4'}>
+                    <div className={`flex items-center ${railCollapsed ? 'justify-center' : 'gap-2.5 px-1'}`}>
+                        <Image src="/images/logo.png" alt="Kolektix Logo" width={32} height={32} className="object-contain shrink-0" />
+                        {!railCollapsed && (
+                            <div className="flex flex-col leading-none">
+                                <span className="font-bold text-[15px] text-slate-900 tracking-tight leading-tight">{t("issue.work")}</span>
+                                <span className="text-[10px] font-bold uppercase text-slate-400 tracking-[0.2em] leading-none mt-1">{t("issue.spaces")}</span>
+                            </div>
+                        )}
                     </div>
                 </div>
-            </div>
 
-            <div className="flex-1 overflow-y-auto py-4 space-y-4">
-                {/* Spaces List */}
-                {projects && projects.length > 0 && (
-                <div className="px-4 space-y-1">
-                    {projects.map((p: any) => (
-                        <div 
-                            key={p.id}
-                            onClick={() => onSelect(p)}
-                            className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all ${selectedProject?.id === p.id ? 'bg-blue-50 text-blue-600 shadow-sm border border-light-grey' : 'hover:bg-slate-200/50 text-slate-500'}`}
+                <div className={`flex-1 overflow-y-auto py-4 space-y-5 ${railCollapsed ? 'px-2' : ''}`}>
+                    {/* Tombol buat workspace — ala Compose di Gmail */}
+                    {railCollapsed ? (
+                        <Tooltip content={t("issue.createWorkspace")} placement="right">
+                            <Button
+                                isIconOnly
+                                color="primary"
+                                radius="full"
+                                className="w-10 h-10 mx-auto flex bg-[#194e9e] shadow-md shadow-blue-200"
+                                onClick={handleCreate}
+                                aria-label={t("issue.createWorkspace")}
+                            >
+                                <Icon icon="mdi:plus" width={20} />
+                            </Button>
+                        </Tooltip>
+                    ) : (
+                        <Button
+                            color="primary"
+                            radius="full"
+                            className="ml-3 h-10 bg-[#194e9e] px-4 font-bold shadow-md shadow-blue-200"
+                            startContent={<Icon icon="mdi:plus" width={18} />}
+                            onClick={handleCreate}
                         >
-                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: '#2463EB' }} />
-                            <span className="text-sm font-medium truncate">{p.name}</span>
-                        </div>
-                    ))}
-                </div>
-                )}
+                            {t("issue.createWorkspace")}
+                        </Button>
+                    )}
 
-                <div className="px-4 space-y-1 pt-2">
-                    <div className="flex items-center gap-3 px-3 py-2 text-slate-500 hover:bg-slate-200/50 rounded-lg cursor-pointer">
-                        <Icon icon="mdi:account-group-outline" width={18} />
-                        <span className="text-sm font-medium">{t("issue.teams")}</span>
+                    {/* Workspace list — ala label Gmail */}
+                    <div className="w-full">
+                        <div className={railCollapsed ? 'flex flex-col items-center gap-0.5' : ''}>
+                            {listProjects && listProjects.length > 0 ? listProjects.map((p: any) => {
+                                const active = selectedProject?.id === p.id;
+                                const initials = getInitials(p.name);
+                                if (railCollapsed) {
+                                    return (
+                                        <Tooltip key={p.id} content={p.name} placement="right">
+                                            <button
+                                                type="button"
+                                                onClick={() => onSelect(p)}
+                                                aria-label={p.name}
+                                                aria-current={active ? 'true' : undefined}
+                                                className={`w-10 h-10 rounded-full flex items-center justify-center text-[12px] font-bold transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${active ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-200' : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'}`}
+                                            >
+                                                {initials}
+                                            </button>
+                                        </Tooltip>
+                                    );
+                                }
+                                return (
+                                    <button
+                                        key={p.id}
+                                        type="button"
+                                        onClick={() => onSelect(p)}
+                                        aria-current={active ? 'true' : undefined}
+                                        className={`mr-2 w-full h-9 flex items-center gap-3 rounded-r-full pl-4 pr-3 text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${active ? 'bg-[#d3e3fd] text-[#041e49] hover:bg-[#c2d7f8]' : 'text-slate-600 hover:bg-[#f0f4f9] hover:text-slate-900'}`}
+                                    >
+                                        <span className={`w-5 shrink-0 flex items-center justify-start text-[13px] font-semibold ${active ? 'text-[#041e49]' : 'text-slate-700'}`}>
+                                            {initials}
+                                        </span>
+                                        <span className={`flex-1 truncate text-sm ${active ? 'font-semibold' : ''}`}>{p.name}</span>
+                                        {typeof p.issues_count === 'number' && p.issues_count > 0 && (
+                                            <span className={`shrink-0 text-xs tabular-nums ${active ? 'font-bold text-[#041e49]' : 'font-medium text-slate-500'}`}>{p.issues_count.toLocaleString(i18n.language || undefined)}</span>
+                                        )}
+                                    </button>
+                                );
+                            }                            ) : !railCollapsed && (
+                                <p className="px-4 py-2 text-[12px] text-slate-400">{t("issue.noWorkspaces")}</p>
+                            )}
+                        </div>
+                        {!railCollapsed && Array.isArray(projects) && projects.length > MAX_VISIBLE_WORKSPACES && (
+                            <button
+                                type="button"
+                                onClick={() => setShowAllWorkspaces((v) => !v)}
+                                aria-expanded={showAllWorkspaces}
+                                className="mr-2 mt-0.5 flex h-9 w-full items-center gap-3 rounded-r-full pl-4 pr-3 text-left text-slate-600 transition-colors duration-100 hover:bg-[#f0f4f9] hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                            >
+                                <span className="flex w-5 shrink-0 items-center justify-center">
+                                    <Icon icon={showAllWorkspaces ? 'mdi:chevron-up' : 'mdi:chevron-down'} width={18} />
+                                </span>
+                                <span className="text-sm font-medium">{showAllWorkspaces ? t("issue.less") : t("issue.more")}</span>
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Footer: label saat expanded, toggle collapse/expand, tutup di mobile */}
+                <div className={`border-t border-light-grey ${railCollapsed ? 'px-2 py-3 flex justify-center' : 'px-3 py-3 flex items-center justify-between'}`}>
+                    {!railCollapsed && (
+                        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{t("issue.work")}</span>
+                    )}
+                    <div className="flex items-center gap-1">
+                        {mobileOpen && (
+                            <Button isIconOnly size="sm" variant="light" radius="full" onClick={onCloseMobile} aria-label={t("issue.close")}>
+                                <Icon icon="mdi:close" width={18} />
+                            </Button>
+                        )}
+                        <Tooltip content={railCollapsed ? t("issue.expandWorkspaceSidebar") : t("issue.collapseWorkspaceSidebar")} placement="right">
+                            <Button
+                                isIconOnly
+                                size="sm"
+                                variant="light"
+                                radius="full"
+                                className="hidden md:inline-flex text-slate-500"
+                                onClick={onToggleCollapsed}
+                                aria-label={railCollapsed ? t("issue.expandWorkspaceSidebar") : t("issue.collapseWorkspaceSidebar")}
+                            >
+                                <Icon icon={railCollapsed ? 'mdi:chevron-right' : 'mdi:chevron-left'} width={18} />
+                            </Button>
+                        </Tooltip>
                     </div>
                 </div>
             </div>
-        </div>
         </>
     );
 };
 
-const WorkspaceHeader = ({ project, onAddIssue, onEditWorkspace, editDisabled, viewMode, setViewMode, onCancel, onSave, onOpenSidebar }: any) => {
+const WorkspaceHeader = ({ project, onEditWorkspace, editDisabled, viewMode, setViewMode, onCancel, onSave, onOpenSidebar }: any) => {
     const { t } = useTranslation();
     return (
         <div className="px-4 md:px-6 py-4 bg-white border-b border-light-grey">
@@ -209,20 +343,24 @@ const WorkspaceHeader = ({ project, onAddIssue, onEditWorkspace, editDisabled, v
                 >
                     <Icon icon="mdi:menu" width={22} />
                 </button>
-                <div className="flex items-center gap-2 px-3 py-2 bg-slate-100 rounded-full cursor-pointer select-none shrink-0">
-                    <Icon icon="mdi:cube-outline" className="text-blue-600" width={16} />
-                    <span className="text-sm font-bold text-slate-700">{t("issue.productSpace")}</span>
-                    <Icon icon="mdi:chevron-down" className="text-slate-400" width={16} />
-                </div>
+                {viewMode !== 'FORM' && (
+                    <>
+                        <div className="flex items-center gap-2 px-3 py-2 bg-slate-100 rounded-full cursor-pointer select-none shrink-0">
+                            <Icon icon="mdi:cube-outline" className="text-blue-600" width={16} />
+                            <span className="text-sm font-bold text-slate-700">{t("issue.productSpace")}</span>
+                            <Icon icon="mdi:chevron-down" className="text-slate-400" width={16} />
+                        </div>
 
-                <div className="relative flex-1 min-w-[200px] max-w-xl">
-                    <Icon icon="mdi:magnify" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" width={16} />
-                    <input
-                        type="text"
-                        placeholder={t("issue.searchTasks")}
-                        className="w-full bg-slate-100 text-sm text-slate-600 rounded-full py-2 pr-4 pl-10 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-all"
-                    />
-                </div>
+                        <div className="relative flex-1 min-w-[200px] max-w-xl">
+                            <Icon icon="mdi:magnify" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" width={16} />
+                            <input
+                                type="text"
+                                placeholder={t("issue.searchTasks")}
+                                className="w-full bg-slate-100 text-sm text-slate-600 rounded-full py-2 pr-4 pl-10 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-all"
+                            />
+                        </div>
+                    </>
+                )}
 
                 <div className="flex items-center gap-2 shrink-0 ml-auto">
                     {/* HIDDEN-TEMP-FILTERS: hapus class "hidden" untuk mengembalikan Filter / Urutkan / Penanggung Jawab */}
@@ -266,15 +404,6 @@ const WorkspaceHeader = ({ project, onAddIssue, onEditWorkspace, editDisabled, v
                                     {t("issue.editWorkspace")}
                                 </Button>
                             )}
-                            <Button
-                                color="primary"
-                                size="sm"
-                                onClick={onAddIssue}
-                                className="bg-blue-600 font-bold h-8 rounded-lg shadow-md shadow-blue-200"
-                                startContent={<Icon icon="mdi:plus" width={16} />}
-                            >
-                                {t("issue.createIssue")}
-                            </Button>
                         </>
                     )}
                 </div>
@@ -311,10 +440,12 @@ const MembersSection = ({ formData, setFormData, readOnly, users }: { formData: 
                 <h3 className="text-sm font-bold text-slate-800">{t("issue.teamMembers")}</h3>
             </div>
             {!readOnly && (
-                <div className="flex flex-wrap items-end gap-4 bg-slate-50 p-4 rounded-xl border border-light-grey shadow-sm">
+                <div className="flex flex-wrap items-end gap-3">
+                    <div className="flex min-w-[220px] flex-1 flex-col gap-1.5 sm:max-w-xs">
+                        <span className="text-xs font-bold text-slate-500">{t("issue.userSelection")}</span>
                     <Dropdown>
                         <DropdownTrigger>
-                            <Button variant="bordered" size="sm" className="min-w-[220px] bg-white justify-start">
+                            <Button variant="bordered" size="sm" className="h-10 w-full bg-white justify-start">
                                 {selectedUser ? selectedUser.name : t("issue.selectUser")}
                             </Button>
                         </DropdownTrigger>
@@ -330,9 +461,12 @@ const MembersSection = ({ formData, setFormData, readOnly, users }: { formData: 
                             ))}
                         </DropdownMenu>
                     </Dropdown>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-bold text-slate-500">{t("issue.role")}</span>
                     <Dropdown>
                         <DropdownTrigger>
-                            <Button variant="bordered" size="sm" className="capitalize min-w-[140px] bg-white">
+                            <Button variant="bordered" size="sm" className="capitalize h-10 w-[160px] bg-white">
                                 {t("issue.role")}: {newMember.role}
                             </Button>
                         </DropdownTrigger>
@@ -345,34 +479,36 @@ const MembersSection = ({ formData, setFormData, readOnly, users }: { formData: 
                             <DropdownItem key="tester">{t("issue.tester")}</DropdownItem>
                         </DropdownMenu>
                     </Dropdown>
-                    <Button color="primary" size="sm" isIconOnly onClick={addMember} className="h-[32px] w-[32px]">
+                    </div>
+                    <Button color="primary" size="sm" isIconOnly onClick={addMember} className="h-10 w-10 shrink-0" aria-label={t("issue.create")}>
                         <FontAwesomeIcon icon={faPlus} />
                     </Button>
                 </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {formData.members.map((member, i) => (
-                    <Card key={i} className="border border-light-grey shadow-sm" shadow="none">
-                        <CardBody className="p-3 flex flex-row justify-between items-center">
-                            <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">
-                                    {getInitials(member.name || resolveUserName(users, member.user_id))}
+            {formData.members.length > 0 ? (
+                <div className="divide-y divide-light-grey border-y border-light-grey">
+                    {formData.members.map((member, i) => {
+                        const displayName = member.name || resolveUserName(users, member.user_id);
+                        return (
+                            <div key={i} className="flex items-center gap-3 py-3">
+                                <div className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold ${workspaceAvatarStyle(displayName)}`}>
+                                    {getInitials(displayName)}
                                 </div>
-                                <div className="flex flex-col">
-                                    <span className="text-sm font-semibold">{member.name || resolveUserName(users, member.user_id)}</span>
-                                    <span className="text-[10px] uppercase tracking-wider text-primary font-bold">{member.role}</span>
-                                </div>
+                                <span className="flex-1 min-w-0 truncate text-sm font-semibold text-slate-700">{displayName}</span>
+                                <Chip size="sm" variant="flat" color="primary" className="shrink-0 capitalize font-bold">{member.role}</Chip>
+                                {!readOnly && (
+                                    <Button isIconOnly size="sm" variant="light" color="danger" onClick={() => removeMember(i)} aria-label={t("issue.removeMember")}>
+                                        <FontAwesomeIcon icon={faTrash} size="xs" />
+                                    </Button>
+                                )}
                             </div>
-                            {!readOnly && (
-                                <Button isIconOnly size="sm" variant="light" color="danger" onClick={() => removeMember(i)}>
-                                    <FontAwesomeIcon icon={faTrash} size="xs" />
-                                </Button>
-                            )}
-                        </CardBody>
-                    </Card>
-                ))}
-            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                <p className="text-[13px] text-slate-400">{t("issue.noMembers")}</p>
+            )}
         </div>
     );
 };
@@ -404,7 +540,7 @@ const LabelsSection = ({ formData, setFormData, readOnly }: { formData: Project,
                 <h3 className="text-sm font-bold text-slate-800">{t("issue.projectLabels")}</h3>
             </div>
             {!readOnly && (
-                <div className="flex flex-wrap items-end gap-4 bg-slate-50 p-4 rounded-xl border border-light-grey shadow-sm">
+                <div className="flex flex-wrap items-end gap-3">
                     <Input
                         label={t("issue.labelName")}
                         placeholder={t("issue.labelNamePlaceholder")}
@@ -416,32 +552,49 @@ const LabelsSection = ({ formData, setFormData, readOnly }: { formData: Project,
                     />
                     <div className="flex flex-col gap-1">
                         <label className="text-xs text-slate-500 ml-1">{t("issue.color")}</label>
-                        <input
-                            type="color"
-                            className="h-10 w-16 p-0 border-2 border-light-grey rounded cursor-pointer"
-                            value={newLabel.color}
-                            onChange={(e) => setNewLabel({ ...newLabel, color: e.target.value })}
-                        />
+                        <div className="flex items-center gap-1.5">
+                            {["#3B82F6", "#EF4444", "#F59E0B", "#10B981", "#8B5CF6", "#EC4899", "#14B8A6", "#64748B"].map((c) => (
+                                <button
+                                    key={c}
+                                    type="button"
+                                    aria-label={c}
+                                    onClick={() => setNewLabel({ ...newLabel, color: c })}
+                                    className={`h-6 w-6 rounded-full border transition-transform hover:scale-110 ${newLabel.color === c ? 'ring-2 ring-offset-2 ring-slate-400' : 'border-light-grey'}`}
+                                    style={{ backgroundColor: c }}
+                                />
+                            ))}
+                            <input
+                                type="color"
+                                aria-label={t("issue.color")}
+                                className="h-6 w-9 p-0 border-2 border-light-grey rounded cursor-pointer bg-white"
+                                value={newLabel.color}
+                                onChange={(e) => setNewLabel({ ...newLabel, color: e.target.value })}
+                            />
+                        </div>
                     </div>
-                    <Button color="primary" size="sm" isIconOnly onClick={addLabel} className="h-[32px] w-[32px]">
+                    <Button color="primary" size="sm" isIconOnly onClick={addLabel} className="h-10 w-10 shrink-0" aria-label={t("issue.create")}>
                         <FontAwesomeIcon icon={faPlus} />
                     </Button>
                 </div>
             )}
 
-            <div className="flex gap-2 flex-wrap">
-                {formData.labels.map((label, i) => (
-                    <Chip
-                        key={i}
-                        onClose={readOnly ? undefined : () => removeLabel(i)}
-                        variant="flat"
-                        style={{ backgroundColor: `${label.color}20`, color: label.color, borderColor: label.color }}
-                        className="font-semibold border"
-                    >
-                        {label.name}
-                    </Chip>
-                ))}
-            </div>
+            {formData.labels.length > 0 ? (
+                <div className="flex gap-2 flex-wrap">
+                    {formData.labels.map((label, i) => (
+                        <Chip
+                            key={i}
+                            onClose={readOnly ? undefined : () => removeLabel(i)}
+                            variant="flat"
+                            style={{ backgroundColor: `${label.color}20`, color: label.color, borderColor: label.color }}
+                            className="font-semibold border"
+                        >
+                            {label.name}
+                        </Chip>
+                    ))}
+                </div>
+            ) : (
+                <p className="text-[13px] text-slate-400">{t("issue.noLabels")}</p>
+            )}
         </div>
     );
 };
@@ -454,24 +607,54 @@ const IssueDetailsModal = ({ isOpen, onOpenChange, issue, projectLabels, project
     projectMembers: UserMember[],
     lists?: BoardList[],
     currentListIndex?: number,
-    onUpdate: (issue: Issue, targetListIndex?: number) => void,
+    onUpdate: (issue: Issue, targetListIndex?: number) => void | Promise<boolean>,
     onDelete: () => void,
     readOnly?: boolean,
     users: UserOption[],
     loggedUserId?: number
 }) => {
     const { t } = useTranslation();
-    const [data, setData] = useState<Issue>({ ...issue });
+    const [data, setData] = useState<Issue>(() => ({
+        ...issue,
+        assignees: [...(issue?.assignees ?? [])],
+        labels: [...(issue?.labels ?? [])],
+        comments: [...(issue?.comments ?? [])],
+    }));
     const [newComment, setNewComment] = useState("");
+    const [isSavingIssue, setIsSavingIssue] = useState(false);
     const [statusIdx, setStatusIdx] = useState<number>(currentListIndex ?? 0);
+    const wasOpenRef = useRef(false);
 
+    // Sinkronkan draft hanya pada transisi tertutup -> terbuka. Jangan sinkron
+    // ulang saat parent me-render ulang (mis. setelah issue dipindah kolom)
+    // karena index issue lama bisa sudah tidak valid dan draft bisa tertimpa.
     useEffect(() => {
+        if (!isOpen) {
+            wasOpenRef.current = false;
+            return;
+        }
+        if (wasOpenRef.current || !issue) return;
+        wasOpenRef.current = true;
+        setData({
+            ...issue,
+            assignees: [...(issue.assignees ?? [])],
+            labels: [...(issue.labels ?? [])],
+            comments: [...(issue.comments ?? [])],
+        });
+        setNewComment("");
         setStatusIdx(currentListIndex ?? 0);
-    }, [issue, currentListIndex]);
+    }, [issue, currentListIndex, isOpen]);
 
-    const handleSave = () => {
-        onUpdate(data, lists && lists.length > 0 ? statusIdx : undefined);
-        onOpenChange();
+    const handleSave = async () => {
+        if (isSavingIssue) return;
+        setIsSavingIssue(true);
+        try {
+            const result = await onUpdate(data, lists && lists.length > 0 ? statusIdx : undefined);
+            if (result === false) return;
+            onOpenChange();
+        } finally {
+            setIsSavingIssue(false);
+        }
     };
 
     const addComment = () => {
@@ -603,12 +786,13 @@ const IssueDetailsModal = ({ isOpen, onOpenChange, issue, projectLabels, project
                                                 <Tooltip key={m.user_id} content={m.name || resolveUserName(users, m.user_id)}>
                                                     <Chip
                                                         size="sm"
-                                                        variant={data.assignees.includes(m.user_id) ? "solid" : "flat"}
+                                                        variant={(data.assignees ?? []).includes(m.user_id) ? "solid" : "flat"}
                                                         color="primary"
                                                         onClick={readOnly ? undefined : () => {
-                                                            const updated = data.assignees.includes(m.user_id)
-                                                                ? data.assignees.filter(id => id !== m.user_id)
-                                                                : [...data.assignees, m.user_id];
+                                                            const currentAssignees = data.assignees ?? [];
+                                                            const updated = currentAssignees.includes(m.user_id)
+                                                                ? currentAssignees.filter(id => id !== m.user_id)
+                                                                : [...currentAssignees, m.user_id];
                                                             setData({ ...data, assignees: updated });
                                                         }}
                                                         className={readOnly ? "" : "cursor-pointer"}
@@ -645,31 +829,15 @@ const IssueDetailsModal = ({ isOpen, onOpenChange, issue, projectLabels, project
                                 </div>
                             </div>
                         </ModalBody>
-                        <ModalFooter className="border-t border-light-grey bg-white/50 h-2" />
-                    </>
-                )}
-            </ModalContent>
+                        <ModalFooter className="border-t border-light-grey px-6 py-4">
+                            <div className="flex w-full flex-wrap items-center justify-between gap-3">
+                            {!readOnly ? (
+                                <>
 
-            {/* Global Sticky Footer for Modal Actions */}
-            {isOpen && (
-                <div 
-                    className="fixed bottom-0 left-0 md:left-[65px] transition-all duration-300"
-                    style={{
-                        right: 0,
-                        backgroundColor: 'white',
-                        padding: '16px 20px',
-                        borderTop: '1px solid #e9ecef',
-                        boxShadow: '0 -4px 12px rgba(0,0,0,0.1)',
-                        zIndex: 10000,
-                    }}
-                >
-                    <div className="flex flex-wrap justify-between items-center gap-3 px-0 md:px-10">
-                        {!readOnly ? (
-                            <>
                                 <Button
                                     variant="light"
                                     color="danger"
-                                    onClick={() => { onDelete(); onOpenChange(false); }}
+                                    onClick={() => onDelete()}
                                     startContent={<Icon icon="mdi:trash-can-outline" width={18} />}
                                     className="font-bold text-red-500"
                                 >
@@ -678,7 +846,7 @@ const IssueDetailsModal = ({ isOpen, onOpenChange, issue, projectLabels, project
                                 <div className="flex flex-wrap gap-4">
                                     <Button 
                                         variant="flat" 
-                                        onPress={() => onOpenChange(false)}
+                                         onPress={() => onClose()}
                                         startContent={<Icon icon="mdi:close" width={18} />}
                                         className="font-bold text-slate-600 px-8 h-11"
                                     >
@@ -687,6 +855,8 @@ const IssueDetailsModal = ({ isOpen, onOpenChange, issue, projectLabels, project
                                     <Button 
                                         color="primary" 
                                         onClick={handleSave}
+                                        isLoading={isSavingIssue}
+                                        isDisabled={isSavingIssue}
                                         startContent={<Icon icon="mdi:check" width={18} />}
                                         className="bg-[#194e9e] font-bold text-white shadow-lg shadow-blue-100 px-10 h-11"
                                     >
@@ -698,17 +868,19 @@ const IssueDetailsModal = ({ isOpen, onOpenChange, issue, projectLabels, project
                             <div className="w-full flex justify-end">
                                 <Button 
                                     variant="flat" 
-                                    onPress={() => onOpenChange(false)} 
+                                    onPress={() => onClose()} 
                                     className="font-bold px-10 h-11"
                                     startContent={<Icon icon="mdi:close" width={18} />}
                                 >
                                     {t("issue.close")}
                                 </Button>
                             </div>
-                        )}
-                    </div>
-                </div>
-            )}
+                            )}
+                            </div>
+                        </ModalFooter>
+                    </>
+                )}
+            </ModalContent>
         </Modal>
     );
 };
@@ -760,9 +932,9 @@ const PRIORITY_COLOR: Record<string, string> = {
     high: "text-red-500",
 };
 
-const TableSection = ({ formData, setFormData, readOnly, users, loggedUserId, onPersist }: { formData: Project, setFormData: any, readOnly?: boolean, users: UserOption[], loggedUserId?: number, onPersist?: (next: Project) => void }) => {
+const TableSection = ({ formData, setFormData, readOnly, users, loggedUserId, onPersist }: { formData: Project, setFormData: any, readOnly?: boolean, users: UserOption[], loggedUserId?: number, onPersist?: (next: Project) => Promise<boolean> }) => {
     const { t } = useTranslation();
-    const { isOpen, onOpen, onOpenChange } = useDisclosure();
+    const { isOpen, onOpen, onClose } = useDisclosure();
     const [selectedIssue, setSelectedIssue] = useState<{ listIdx: number, issueIdx: number } | null>(null);
 
     // Flatten board lists → rows
@@ -882,8 +1054,8 @@ const TableSection = ({ formData, setFormData, readOnly, users, loggedUserId, on
             {selectedIssue && (
                 <IssueDetailsModal
                     isOpen={isOpen}
-                    onOpenChange={onOpenChange}
-                    issue={formData.board.lists[selectedIssue.listIdx].issues[selectedIssue.issueIdx]}
+                    onOpenChange={(open: boolean) => { if (open) { onOpen(); } else { onClose(); setSelectedIssue(null); } }}
+                    issue={formData.board.lists[selectedIssue.listIdx]?.issues[selectedIssue.issueIdx]}
                     projectLabels={formData.labels}
                     projectMembers={formData.members}
                     lists={formData.board.lists}
@@ -891,20 +1063,22 @@ const TableSection = ({ formData, setFormData, readOnly, users, loggedUserId, on
                     readOnly={readOnly}
                     users={users}
                     loggedUserId={loggedUserId}
-                    onUpdate={(updatedIssue: any, targetListIdx?: number) => {
-                        if (readOnly) return;
+                    onUpdate={async (updatedIssue: any, targetListIdx?: number) => {
+                        if (readOnly) return false;
                         const toList = targetListIdx ?? selectedIssue.listIdx;
                         const toIdx = toList === selectedIssue.listIdx
                             ? selectedIssue.issueIdx
                             : formData.board.lists[toList].issues.length;
                         const next = moveIssueInLists(formData, selectedIssue.listIdx, selectedIssue.issueIdx, toList, toIdx, updatedIssue);
-                        setFormData(next);
-                        onPersist?.(next);
+                        const saved = onPersist ? await onPersist(next) : true;
+                        if (saved && !onPersist) setFormData(next);
+                        return saved;
                     }}
                     onDelete={() => {
                         if (readOnly) return;
                         removeIssue(selectedIssue.listIdx, selectedIssue.issueIdx);
-                        onOpenChange();
+                        onClose();
+                        setSelectedIssue(null);
                     }}
                 />
             )}
@@ -936,9 +1110,9 @@ const DroppableBoardColumn = ({ id, className, children }: { id: string, classNa
     );
 };
 
-const BoardSection = ({ formData, setFormData, readOnly, users, loggedUserId, onPersist }: { formData: Project, setFormData: any, readOnly?: boolean, users: UserOption[], loggedUserId?: number, onPersist?: (next: Project) => void }) => {
+const BoardSection = ({ formData, setFormData, readOnly, users, loggedUserId, onPersist }: { formData: Project, setFormData: any, readOnly?: boolean, users: UserOption[], loggedUserId?: number, onPersist?: (next: Project) => Promise<boolean> }) => {
     const { t } = useTranslation();
-    const { isOpen, onOpen, onOpenChange } = useDisclosure();
+    const { isOpen, onOpen, onClose } = useDisclosure();
     const [selectedIssue, setSelectedIssue] = useState<{ listIdx: number, issueIdx: number } | null>(null);
     const [activeIssue, setActiveIssue] = useState<{ listIdx: number, issueIdx: number } | null>(null);
 
@@ -999,10 +1173,9 @@ const BoardSection = ({ formData, setFormData, readOnly, users, loggedUserId, on
         };
         const lists = formData.board.lists.map((l) => ({ ...l, issues: [...l.issues] }));
         lists[listIndex].issues.push(newIssue);
-        setFormData({
-            ...formData,
-            board: { ...formData.board, lists }
-        });
+        const next: Project = { ...formData, board: { ...formData.board, lists } };
+        setFormData(next);
+        onPersist?.(next);
     };
 
     const handleEditIssue = (listIdx: number, issueIdx: number) => {
@@ -1131,8 +1304,8 @@ const BoardSection = ({ formData, setFormData, readOnly, users, loggedUserId, on
         {selectedIssue && (
                 <IssueDetailsModal
                     isOpen={isOpen}
-                    onOpenChange={onOpenChange}
-                    issue={formData.board.lists[selectedIssue.listIdx].issues[selectedIssue.issueIdx]}
+                    onOpenChange={(open: boolean) => { if (open) { onOpen(); } else { onClose(); setSelectedIssue(null); } }}
+                    issue={formData.board.lists[selectedIssue.listIdx]?.issues[selectedIssue.issueIdx]}
                     projectLabels={formData.labels}
                     projectMembers={formData.members}
                     lists={formData.board.lists}
@@ -1140,20 +1313,22 @@ const BoardSection = ({ formData, setFormData, readOnly, users, loggedUserId, on
                     readOnly={readOnly}
                     users={users}
                     loggedUserId={loggedUserId}
-                    onUpdate={(updatedIssue, targetListIdx) => {
-                        if (readOnly) return;
+                    onUpdate={async (updatedIssue, targetListIdx) => {
+                        if (readOnly) return false;
                         const toList = targetListIdx ?? selectedIssue.listIdx;
                         const toIdx = toList === selectedIssue.listIdx
                             ? selectedIssue.issueIdx
                             : formData.board.lists[toList].issues.length;
                         const next = moveIssueInLists(formData, selectedIssue.listIdx, selectedIssue.issueIdx, toList, toIdx, updatedIssue);
-                        setFormData(next);
-                        onPersist?.(next);
+                        const saved = onPersist ? await onPersist(next) : true;
+                        if (saved && !onPersist) setFormData(next);
+                        return saved;
                     }}
                     onDelete={() => {
                         if (readOnly) return;
                         removeIssue(selectedIssue.listIdx, selectedIssue.issueIdx);
-                        onOpenChange();
+                        onClose();
+                        setSelectedIssue(null);
                     }}
                 />
             )}
@@ -1201,30 +1376,128 @@ const ProjectFormSection = ({ formData, setFormData, isReadOnly, setViewMode, on
         updateLists(lists);
     };
 
+    // Draft issue inline khusus mode create: disimpan lokal di board.lists,
+    // lalu ikut payload POST saat workspace dibuat.
+    const [issueDraft, setIssueDraft] = useState<{ listIndex: number; issueIndex: number | null; title: string; priority: Issue["priority"] } | null>(null);
+
+    const startAddIssue = (listIndex: number) => {
+        setIssueDraft({ listIndex, issueIndex: null, title: "", priority: "medium" });
+    };
+
+    const startEditIssue = (listIndex: number, issueIndex: number, issue: Issue) => {
+        setIssueDraft({ listIndex, issueIndex, title: issue.title ?? "", priority: issue.priority ?? "medium" });
+    };
+
+    const saveIssueDraft = () => {
+        if (!issueDraft || !issueDraft.title.trim()) return;
+        const lists = formData.board.lists.map((l: BoardList) => ({ ...l, issues: [...(l.issues ?? [])] }));
+        const target = lists[issueDraft.listIndex];
+        if (!target) return;
+        if (issueDraft.issueIndex === null) {
+            target.issues.push({
+                title: issueDraft.title.trim(),
+                description: "",
+                priority: issueDraft.priority,
+                assignees: [],
+                labels: [],
+                comments: [],
+            });
+        } else {
+            const current = target.issues[issueDraft.issueIndex];
+            if (!current) return;
+            target.issues[issueDraft.issueIndex] = { ...current, title: issueDraft.title.trim(), priority: issueDraft.priority };
+        }
+        updateLists(lists);
+        setIssueDraft(null);
+    };
+
+    const removeDraftIssue = (listIndex: number, issueIndex: number) => {
+        const lists = formData.board.lists.map((l: BoardList) => ({ ...l, issues: [...(l.issues ?? [])] }));
+        if (!lists[listIndex]) return;
+        lists[listIndex].issues.splice(issueIndex, 1);
+        updateLists(lists);
+        setIssueDraft(null);
+    };
+
+    const renderIssueDraftForm = () => {
+        if (!issueDraft) return null;
+        return (
+            <div className="rounded-lg border border-light-grey bg-slate-50 p-3">
+                <Input
+                    label={t("issue.title")}
+                    labelPlacement="outside"
+                    size="sm"
+                    autoFocus
+                    value={issueDraft.title}
+                    onChange={(e) => setIssueDraft({ ...issueDraft, title: e.target.value })}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") { e.preventDefault(); saveIssueDraft(); }
+                        if (e.key === "Escape") setIssueDraft(null);
+                    }}
+                    variant="bordered"
+                    isDisabled={isReadOnly}
+                    classNames={{
+                        label: "text-slate-700 font-bold mb-2",
+                        inputWrapper: "border-light-grey hover:border-slate-300 focus-within:!border-primary transition-colors rounded-lg bg-white"
+                    }}
+                />
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-500">{t("issue.priority")}</span>
+                    {(['low', 'medium', 'high'] as const).map((p) => (
+                        <Button
+                            key={p}
+                            size="sm"
+                            variant={issueDraft.priority === p ? "solid" : "flat"}
+                            color={p === 'high' ? 'danger' : p === 'medium' ? 'warning' : 'success'}
+                            onClick={() => setIssueDraft({ ...issueDraft, priority: p })}
+                            className="capitalize h-7 min-w-0 px-2.5 text-[11px] font-bold"
+                        >
+                            {t(`issue.${p}`)}
+                        </Button>
+                    ))}
+                    <span className="flex-1" />
+                    <Button size="sm" variant="light" onClick={() => setIssueDraft(null)} className="h-8 font-bold text-slate-600">
+                        {t("issue.cancel")}
+                    </Button>
+                    <Button size="sm" color="primary" onClick={saveIssueDraft} isDisabled={!issueDraft.title.trim()} className="h-8 bg-[#194e9e] font-bold text-white">
+                        {issueDraft.issueIndex === null ? t("issue.addIssue") : t("issue.saveChanges")}
+                    </Button>
+                </div>
+            </div>
+        );
+    };
+
+    const [isSaving, setIsSaving] = useState(false);
+    const handleSaveClick = async () => {
+        if (isSaving) return;
+        setIsSaving(true);
+        try {
+            await handleSubmit?.();
+        } finally {
+            setIsSaving(false);
+        }
+    };
     return (
-        <div className="h-full flex flex-col bg-slate-50/50">
-            <div className="flex-1 overflow-y-auto p-6 md:p-10 pb-32">
-                <div className="max-w-5xl mx-auto space-y-10">
+        <div className="h-full flex flex-col bg-white">
+            <div className="flex-1 overflow-y-auto p-4 pb-32 md:p-8">
+                <div className="mx-auto max-w-[760px]">
                     {/* Header */}
                     <div className="border-b border-light-grey pb-5">
-                        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                            <span>{t("issue.workspace")}</span>
-                            <Icon icon="mdi:chevron-right" width={12} />
-                            <span className="text-blue-600">{isEditMode ? t("issue.editWorkspace") : t("issue.newTask")}</span>
-                        </div>
-                        <h1 className="mt-1.5 text-lg font-bold text-slate-900">
-                            {isEditMode ? (formData.name || t("issue.editWorkspace")) : t("issue.newTaskIssue")}
+                        <h1 className="truncate text-xl font-bold text-slate-900">
+                            {isEditMode ? (formData.name?.trim() || t("issue.editWorkspace")) : t("issue.createWorkspace")}
                         </h1>
-                        <p className="mt-0.5 text-sm text-slate-500">{t("issue.newTaskDescription")}</p>
+                        <p className="mt-1 text-sm text-slate-500">{isEditMode ? t("issue.editWorkspaceDescription") : t("issue.createWorkspaceDescription")}</p>
                     </div>
 
+                    <div className="mt-8 space-y-10">
+
                     {/* Basic */}
-                    <section>
+                    <section className="border-b border-light-grey pb-10">
                         <div className="mb-4">
                             <h2 className="text-sm font-bold text-slate-800">{t("issue.basicInformation")}</h2>
                             <p className="text-xs text-slate-400">{t("issue.basicInformationDescription")}</p>
                         </div>
-                        <div className="grid grid-cols-1 gap-y-6 lg:grid-cols-2 lg:gap-x-10">
+                        <div className="space-y-5">
                                 <div>
                                     <Input
                                         label={t("issue.taskName")}
@@ -1249,7 +1522,7 @@ const ProjectFormSection = ({ formData, setFormData, isReadOnly, setViewMode, on
                                         placeholder={t("issue.taskDescriptionPlaceholder")}
                                         labelPlacement="outside"
                                         size="sm"
-                                        minRows={1}
+                                        minRows={3}
                                         value={formData.description || ""}
                                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                                         variant="bordered"
@@ -1264,12 +1537,12 @@ const ProjectFormSection = ({ formData, setFormData, isReadOnly, setViewMode, on
                     </section>
 
                     {/* Team & Labels */}
-                    <section>
+                    <section className="border-b border-light-grey pb-10">
                         <div className="mb-4">
                             <h2 className="text-sm font-bold text-slate-800">{t("issue.teamAndLabels")}</h2>
                             <p className="text-xs text-slate-400">{t("issue.teamAndLabelsDescription")}</p>
                         </div>
-                        <div className="grid grid-cols-1 gap-y-10 lg:grid-cols-2 lg:gap-x-12">
+                        <div className="space-y-10">
                             <MembersSection formData={formData} setFormData={setFormData} readOnly={isReadOnly} users={users} />
                             <LabelsSection formData={formData} setFormData={setFormData} readOnly={isReadOnly} />
                         </div>
@@ -1281,13 +1554,14 @@ const ProjectFormSection = ({ formData, setFormData, isReadOnly, setViewMode, on
                             <h2 className="text-sm font-bold text-slate-800">{t("issue.boardStructure")}</h2>
                             <p className="text-xs text-slate-400">{t("issue.boardStructureDescription", { name: formData.board.name })}</p>
                         </div>
-                        <div className="flex gap-3 overflow-x-auto pb-2">
-                            {formData.board.lists.map((l: any, i: number) => {
-                                const issueCount = l.issues?.length ?? 0;
-                                const deleteBlocked = issueCount > 0;
-                                return (
-                                    <div key={i} className="flex w-[220px] shrink-0 flex-col rounded-lg border border-light-grey bg-slate-100/70 p-3">
-                                        <div className="flex items-center gap-2">
+                        <div className="border-t border-light-grey">
+                                {formData.board.lists.map((l: any, i: number) => {
+                                    const issueCount = l.issues?.length ?? 0;
+                                    const deleteBlocked = issueCount > 0;
+                                    return (
+                                        <div key={i} className="border-b border-light-grey py-4">
+                                        <div className="flex items-center gap-3">
+                                            <span className="w-5 shrink-0 text-center text-[12px] font-bold tabular-nums text-slate-400">{i + 1}</span>
                                             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${COLUMN_DOT[l.name] || "bg-slate-400"}`} />
                                             <input
                                                 value={l.name}
@@ -1297,79 +1571,118 @@ const ProjectFormSection = ({ formData, setFormData, isReadOnly, setViewMode, on
                                                 placeholder={t("issue.columnNamePlaceholder")}
                                                 className="min-w-0 flex-1 border-b border-transparent bg-transparent py-0.5 text-sm font-bold text-slate-800 outline-none transition-colors focus:border-blue-500 disabled:opacity-60"
                                             />
-                                            <span className="shrink-0 rounded border border-light-grey bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{i + 1}</span>
+                                            <span className="hidden shrink-0 text-[11px] tabular-nums text-slate-400 sm:block">{t("issue.issueCount", { count: issueCount })}</span>
+                                            <div className="flex shrink-0 items-center gap-1">
+                                                <Button
+                                                    isIconOnly
+                                                    size="sm"
+                                                    variant="light"
+                                                    isDisabled={isReadOnly || i === 0}
+                                                    onPress={() => moveList(i, -1)}
+                                                    aria-label={t("issue.moveColumnUp")}
+                                                    className="h-8 w-8 min-w-8 text-slate-500"
+                                                >
+                                                    <Icon icon="mdi:chevron-up" width={16} />
+                                                </Button>
+                                                <Button
+                                                    isIconOnly
+                                                    size="sm"
+                                                    variant="light"
+                                                    isDisabled={isReadOnly || i === formData.board.lists.length - 1}
+                                                    onPress={() => moveList(i, 1)}
+                                                    aria-label={t("issue.moveColumnDown")}
+                                                    className="h-8 w-8 min-w-8 text-slate-500"
+                                                >
+                                                    <Icon icon="mdi:chevron-down" width={16} />
+                                                </Button>
+                                                <Button
+                                                    isIconOnly
+                                                    size="sm"
+                                                    variant="light"
+                                                    color="danger"
+                                                    isDisabled={isReadOnly || formData.board.lists.length <= 1 || deleteBlocked}
+                                                    onPress={() => removeList(i)}
+                                                    aria-label={t("issue.deleteColumn")}
+                                                    title={deleteBlocked ? t("issue.columnHasIssues") : undefined}
+                                                    className="h-8 w-8 min-w-8"
+                                                >
+                                                    <FontAwesomeIcon icon={faTrash} size="xs" />
+                                                </Button>
+                                            </div>
                                         </div>
-                                        <p className="mt-1 text-[11px] text-slate-400">{t("issue.issueCount", { count: issueCount })}</p>
-                                        <div className="mt-3 flex items-center gap-1">
-                                            <Button
-                                                isIconOnly
-                                                size="sm"
-                                                variant="light"
-                                                isDisabled={isReadOnly || i === 0}
-                                                onPress={() => moveList(i, -1)}
-                                                aria-label={t("issue.moveColumnLeft")}
-                                                className="h-7 w-7 min-w-7 text-slate-500"
-                                            >
-                                                <Icon icon="mdi:chevron-left" width={16} />
-                                            </Button>
-                                            <Button
-                                                isIconOnly
-                                                size="sm"
-                                                variant="light"
-                                                isDisabled={isReadOnly || i === formData.board.lists.length - 1}
-                                                onPress={() => moveList(i, 1)}
-                                                aria-label={t("issue.moveColumnRight")}
-                                                className="h-7 w-7 min-w-7 text-slate-500"
-                                            >
-                                                <Icon icon="mdi:chevron-right" width={16} />
-                                            </Button>
-                                            <span className="flex-1" />
-                                            <Button
-                                                isIconOnly
-                                                size="sm"
-                                                variant="light"
-                                                color="danger"
-                                                isDisabled={isReadOnly || formData.board.lists.length <= 1 || deleteBlocked}
-                                                onPress={() => removeList(i)}
-                                                aria-label={t("issue.deleteColumn")}
-                                                title={deleteBlocked ? t("issue.columnHasIssues") : undefined}
-                                                className="h-7 w-7 min-w-7"
-                                            >
-                                                <FontAwesomeIcon icon={faTrash} size="xs" />
-                                            </Button>
+
+                                        <div className="mt-2 space-y-1 sm:ml-8">
+                                            {(l.issues ?? []).map((issue: Issue, issueIdx: number) => {
+                                                if (issueDraft && issueDraft.listIndex === i && issueDraft.issueIndex === issueIdx) {
+                                                    return <div key={issueIdx} className="py-1">{renderIssueDraftForm()}</div>;
+                                                }
+                                                return (
+                                                    <div key={issueIdx} className="flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-slate-50">
+                                                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{issue.title || t("issue.untitledIssue")}</span>
+                                                        <span className={`shrink-0 text-[11px] font-bold uppercase ${PRIORITY_COLOR[issue.priority] || 'text-slate-400'}`}>{t(`issue.${issue.priority}`, { defaultValue: issue.priority })}</span>
+                                                        {!isReadOnly && (
+                                                            <>
+                                                                <Button isIconOnly size="sm" variant="light" className="h-8 w-8 min-w-8 shrink-0 text-slate-400 hover:text-slate-700" onClick={() => startEditIssue(i, issueIdx, issue)} aria-label={t("issue.editIssue")}>
+                                                                    <Icon icon="mdi:pencil-outline" width={15} />
+                                                                </Button>
+                                                                <Button isIconOnly size="sm" variant="light" color="danger" className="h-8 w-8 min-w-8 shrink-0" onClick={() => removeDraftIssue(i, issueIdx)} aria-label={t("issue.deleteIssue")}>
+                                                                    <FontAwesomeIcon icon={faTrash} size="xs" />
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
-                                    </div>
-                                );
-                            })}
-                            {!isReadOnly && (
-                                <button
-                                    type="button"
-                                    onClick={addList}
-                                    className="flex w-[180px] shrink-0 items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 text-sm font-bold text-slate-500 transition-colors hover:border-blue-400 hover:text-blue-600"
-                                >
-                                    <FontAwesomeIcon icon={faPlus} size="xs" />
-                                    {t("issue.addColumn")}
-                                </button>
-                            )}
+
+                                        {issueDraft?.listIndex === i && issueDraft.issueIndex === null && (
+                                            <div className="mt-2 sm:ml-8">{renderIssueDraftForm()}</div>
+                                        )}
+
+                                        {!isReadOnly && !issueDraft && (
+                                            <button
+                                                type="button"
+                                                onClick={() => startAddIssue(i)}
+                                                className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-bold text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 sm:ml-8"
+                                            >
+                                                <FontAwesomeIcon icon={faPlus} size="xs" />
+                                                {t("issue.addIssue")}
+                                            </button>
+                                        )}
+                                        </div>
+                                    );
+                                })}
                         </div>
+                        {!isReadOnly && (
+                            <button
+                                type="button"
+                                onClick={addList}
+                                className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-blue-600 transition-colors hover:text-blue-700"
+                            >
+                                <FontAwesomeIcon icon={faPlus} size="xs" />
+                                {t("issue.addColumn")}
+                            </button>
+                        )}
                         {formData.board.lists.some((l: any) => (l.issues?.length ?? 0) > 0) && (
                             <p className="mt-2 text-[11px] text-slate-400">{t("issue.columnHasIssues")}</p>
                         )}
                     </section>
                 </div>
+                </div>
             </div>
 
             {/* Sticky Footer */}
             {!isReadOnly && (
-                <div className="border-t border-light-grey bg-white px-6 py-4 md:px-10">
-                    <div className="max-w-5xl mx-auto flex justify-end gap-4">
+                <div className="border-t border-light-grey bg-white px-4 py-4 md:px-8">
+                    <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-end gap-3">
                         <Button
                             variant="flat"
                             color="default"
                             radius="lg"
                             startContent={<Icon icon="mdi:close" width={18} />}
                             onClick={() => (onCancel ? onCancel() : setViewMode('TABLE'))}
-                            className="px-8 font-bold text-slate-600 h-11"
+                            isDisabled={isSaving}
+                            className="px-6 font-bold text-slate-600 h-10"
                         >
                             {t("issue.cancel")}
                         </Button>
@@ -1377,10 +1690,12 @@ const ProjectFormSection = ({ formData, setFormData, isReadOnly, setViewMode, on
                             color="primary"
                             radius="lg"
                             startContent={<Icon icon="mdi:check" width={18} />}
-                            onClick={handleSubmit}
-                            className="bg-blue-600 px-10 font-bold text-white shadow-lg shadow-blue-100 h-11"
+                            onClick={handleSaveClick}
+                            isLoading={isSaving}
+                            isDisabled={isSaving}
+                            className="bg-[#194e9e] px-8 font-bold text-white shadow-lg shadow-blue-100 h-10"
                         >
-                            {t("issue.saveTask")}
+                            {isEditMode ? t("issue.saveChanges") : t("issue.saveWorkspace")}
                         </Button>
                     </div>
                 </div>
@@ -1403,6 +1718,7 @@ const IssueManagement = () => {
     const [isReadOnly, setIsReadOnly] = useState(false);
     const [selectedProject, setSelectedProject] = useState<ApiProject | null>(null);
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+    const [workspaceSidebarCollapsed, setWorkspaceSidebarCollapsed] = useState(false);
 
     // Form State
     const [formData, setFormData] = useState<Project>({
@@ -1443,7 +1759,7 @@ const IssueManagement = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [loggedUser?.id]);
 
-    const fetchProjects = async () => {
+    const fetchProjects = async (autoSelectFirst: boolean = true) => {
         setLoading(true);
         try {
             const headers = getAuthHeaders();
@@ -1509,7 +1825,7 @@ const IssueManagement = () => {
             upsertUsers(nestedUsers);
             // View hanya Board/Table: muat detail project pertama (atau project
             // yang belum dipilih) supaya tabel/board langsung terisi isinya.
-            if (mapped.length > 0 && !selectedProject) {
+            if (autoSelectFirst && mapped.length > 0 && !selectedProject) {
                 handleSelectProject(mapped[0]);
             }
             return mapped;
@@ -1593,8 +1909,8 @@ const IssueManagement = () => {
         });
     };
 
-    const handleSelectProject = async (project: ApiProject, nextView: 'TABLE' | 'BOARD' = 'TABLE') => {
-        setLoading(true);
+    const handleSelectProject = async (project: ApiProject, nextView: 'TABLE' | 'BOARD' = 'TABLE', options?: { silent?: boolean; throwOnError?: boolean }) => {
+        if (!options?.silent) setLoading(true);
         setSelectedProject(project);
         try {
             const slug = project.slug_url || project.slug;
@@ -1674,7 +1990,9 @@ const IssueManagement = () => {
                         .map((c: any) => {
                             const ref = collectUser(extractUserRef(c));
                             if (!ref) return null;
+                            const commentId = toPayloadId(c?.id);
                             return {
+                                ...(commentId != null ? { id: commentId } : {}),
                                 user_id: ref.user_id,
                                 comment: typeof c?.comment === "string" ? c.comment : typeof c?.body === "string" ? c.body : "",
                                 ...(ref.name ? { name: ref.name } : {}),
@@ -1683,7 +2001,7 @@ const IssueManagement = () => {
                         .filter(Boolean);
 
                     return {
-                        ...(typeof i?.id === "number" ? { id: i.id } : {}),
+                        ...(toPayloadId(i?.id) != null ? { id: toPayloadId(i?.id) } : {}),
                         title: typeof i?.title === "string" ? i.title : "",
                         description: typeof i?.description === "string" ? i.description : "",
                         priority: (["low", "medium", "high"].includes(i?.priority) ? i.priority : "medium") as Issue["priority"],
@@ -1716,6 +2034,7 @@ const IssueManagement = () => {
         } catch (error) {
             console.error("Failed to fetch project detail:", error);
             toast.error(t("issue.failedLoadProjectDetail"));
+            if (options?.throwOnError) throw error;
             // Fallback: pakai data list my-projects agar konteks project tidak hilang.
             const fallbackMembers: UserMember[] = (Array.isArray(project.members) ? project.members : [])
                 .map((m: any) => {
@@ -1743,7 +2062,7 @@ const IssueManagement = () => {
             loadedFromServerRef.current = false;
             setViewMode(nextView);
         } finally {
-            setLoading(false);
+            if (!options?.silent) setLoading(false);
         }
     };
 
@@ -1775,19 +2094,36 @@ const IssueManagement = () => {
     };
 
     // Autosave perubahan board/tabel: PUT dengan payload yang sama persis
-    // dengan POST create. Gagal → toast + kembalikan ke snapshot tersimpan.
-    const persistProject = async (next: Project) => {
-        const projectId = selectedProject?.id;
-        if (!projectId || !loadedFromServerRef.current) return;
+    // dengan POST create, lalu ambil ulang detail dari server — UI hanya
+    // berubah mengikuti respons server, bukan payload lokal. Gagal → toast.
+    const persistProject = async (next: Project): Promise<boolean> => {
+        const projectId = selectedProject?.id ?? next.id;
+        if (!projectId || !loadedFromServerRef.current) {
+            console.warn("Autosave issue-management dilewati: project belum terpilih/termuat dari server", { projectId: projectId ?? null, loadedFromServer: loadedFromServerRef.current });
+            toast.warning(t("issue.persistSkipped"), { toastId: "issue-persist-skipped" });
+            return false;
+        }
         try {
             await Put(`projects/${projectId}`, buildProjectPayload(next));
-            lastSavedRef.current = cloneProject(next);
+            // UI mengikuti data server, bukan payload lokal: ambil ulang detail
+            // project dan pakai hasilnya sebagai satu-satunya sumber tampilan.
+            const slug = selectedProject?.slug_url || selectedProject?.slug || next.slug_url;
+            if (!slug) throw new Error("Slug project tidak tersedia untuk refetch setelah PUT");
+            const serverProject: ApiProject = selectedProject ?? {
+                id: projectId,
+                creator_id: next.creator_id,
+                slug_url: slug,
+                slug,
+                name: next.name,
+                description: next.description,
+                members: [],
+            };
+            await handleSelectProject(serverProject, viewMode === 'BOARD' ? 'BOARD' : 'TABLE', { silent: true, throwOnError: true });
+            return true;
         } catch (error) {
             console.error("Failed to autosave project:", error);
             toast.error(t("issue.failedSaveProject"));
-            if (lastSavedRef.current) {
-                setFormData(cloneProject(lastSavedRef.current));
-            }
+            return false;
         }
     };
 
@@ -1803,12 +2139,17 @@ const IssueManagement = () => {
         }
         try {
             const payload = buildProjectPayload(formData);
+            let createdProjectId: number | null = null;
+            let createdSlug: string | null = null;
             if (selectedProject?.id) {
                 await Put(`projects/${selectedProject.id}`, payload);
                 toast.success(t("issue.projectUpdatedSuccess"));
             } else {
-                await Post("projects", payload);
+                const createRes: any = await Post("projects", payload);
                 toast.success(t("issue.projectCreatedSuccess"));
+                const rd = createRes?.data ?? createRes;
+                createdProjectId = Number(rd?.id) || null;
+                createdSlug = typeof rd?.slug_url === "string" && rd.slug_url ? rd.slug_url : typeof rd?.slug === "string" && rd.slug ? rd.slug : null;
             }
             lastSavedRef.current = cloneProject(payload);
             loadedFromServerRef.current = true;
@@ -1817,8 +2158,20 @@ const IssueManagement = () => {
                 await fetchProjects();
                 await handleSelectProject(selectedProject);
             } else {
-                await fetchProjects();
-                setViewMode('TABLE');
+                const mapped = await fetchProjects(false);
+                const createdProject =
+                    (createdProjectId != null ? mapped.find((p) => p.id === createdProjectId) : undefined) ||
+                    (createdSlug ? mapped.find((p) => p.slug_url === createdSlug || p.slug === createdSlug) : undefined) ||
+                    mapped.find((p) => p.name === payload.name && p.creator_id === payload.creator_id);
+                if (createdProject) {
+                    await handleSelectProject(createdProject);
+                } else {
+                    // Project hasil POST tidak ditemukan di daftar server: jangan
+                    // mengarang state lokal — tandai belum termuat dan laporkan.
+                    loadedFromServerRef.current = false;
+                    toast.error(t("issue.failedLoadProjectDetail"));
+                    setViewMode('TABLE');
+                }
             }
         } catch (error) {
             toast.error(t("issue.failedSaveProject"));
@@ -1833,12 +2186,14 @@ const IssueManagement = () => {
                 onSelect={(p: ApiProject) => { handleSelectProject(p, viewMode === 'BOARD' ? 'BOARD' : 'TABLE'); setMobileSidebarOpen(false); }}
                 mobileOpen={mobileSidebarOpen}
                 onCloseMobile={() => setMobileSidebarOpen(false)}
+                collapsed={workspaceSidebarCollapsed}
+                onToggleCollapsed={() => setWorkspaceSidebarCollapsed((v) => !v)}
+                onCreateWorkspace={handleCreateNewProject}
             />
             
             <div className="flex-1 flex flex-col h-full overflow-hidden">
                 <WorkspaceHeader
                     project={selectedProject || formData}
-                    onAddIssue={handleCreateNewProject}
                     onEditWorkspace={handleEditWorkspace}
                     editDisabled={loading}
                     viewMode={viewMode}

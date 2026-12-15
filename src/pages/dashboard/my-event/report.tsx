@@ -1331,7 +1331,7 @@ const Merch = () => {
   const [loadingEventData, setLoadingEventData] = useState(false);
   const [isLoadingRemaining, setIsLoadingRemaining] = useState(false);
   const [transactionSegment, setTransactionSegment] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<string>("all");
+  const [selectedStatus, setSelectedStatus] = useState<string>("2");
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const user = useLoggedUser();
 
@@ -2694,7 +2694,7 @@ const Merch = () => {
                   setSelectedSession("all");
                   setSelectedLocation("all");
                   setSelectedTourDate("all");
-                  setSelectedStatus("all");
+                  setSelectedStatus("2");
                   setTransactionSegment("all");
                   setSearchValue("");
                   setCurrentPage(1);
