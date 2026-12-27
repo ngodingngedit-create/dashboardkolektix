@@ -86,7 +86,7 @@ export default function VenueTransaction() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [detailModalOpened, setDetailModalOpened] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<DataResponse | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("paid");
 
   const isMobile = useMediaQuery("(max-width: 768px)");
 
@@ -167,15 +167,15 @@ export default function VenueTransaction() {
     const statusStr = (item.payment_status || "").toLowerCase();
 
     if (statusId === 2 || statusStr.includes("paid") || statusStr.includes("success") || statusStr.includes("berhasil")) {
-      return { text: "Paid", color: "green" };
+      return { text: "Paid", color: "green", key: "paid" };
     } else if (statusId === 1 || statusStr.includes("pending") || statusStr.includes("menunggu") || statusStr.includes("unpaid")) {
-      return { text: "Pending", color: "yellow" };
+      return { text: "Pending", color: "yellow", key: "pending" };
     } else if (statusId === 3 || statusStr.includes("gagal") || statusStr.includes("failed") || statusStr.includes("cancel")) {
-      return { text: "Gagal", color: "red" };
+      return { text: "Gagal", color: "red", key: "failed" };
     } else if (statusId === 4 || statusStr.includes("expired")) {
-      return { text: "Expired", color: "gray" };
+      return { text: "Expired", color: "gray", key: "expired" };
     }
-    return { text: item.payment_status || "-", color: "gray" };
+    return { text: item.payment_status || "-", color: "gray", key: "unknown" };
   };
 
   const filtered = useMemo(() => {
@@ -202,28 +202,24 @@ export default function VenueTransaction() {
     }
 
     if (statusFilter) {
-      result = result.filter((item) => {
-        const info = getStatusInfo(item);
-        return info.text.toLowerCase() === statusFilter.toLowerCase();
-      });
+      result = result.filter((item) => getStatusInfo(item).key === statusFilter);
     }
 
     return result;
   }, [data, filterValue, dateFilter, statusFilter]);
 
+  // Statistik mengikuti hasil filter (search + tanggal + status):
+  // Total Penjualan = rupiah Paid di dalam hasil filter;
+  // Total Transaksi & Total Booking = jumlah baris hasil filter.
   const stats = useMemo(() => {
-    const successfulTrans = data.filter(item => {
-      const statusId = item.transaction_status_id;
-      const statusStr = (item.payment_status || "").toLowerCase();
-      return statusId === 2 || statusStr.includes("paid") || statusStr.includes("success") || statusStr.includes("berhasil");
-    });
-    
+    const successfulTrans = filtered.filter(item => getStatusInfo(item).key === "paid");
+
     const totalSales = successfulTrans.reduce((sum, item) => sum + (item.grandtotal || item.total_price || 0), 0);
-    const totalTransactions = successfulTrans.length;
-    const totalBooking = data.length;
+    const totalTransactions = filtered.length;
+    const totalBooking = filtered.length;
 
     return { totalSales, totalTransactions, totalBooking };
-  }, [data]);
+  }, [filtered]);
 
   const sortedFiltered = useMemo(() => {
     if (!sortBy) return filtered;
@@ -272,10 +268,11 @@ export default function VenueTransaction() {
   const clearFilters = useCallback(() => {
     setFilterValue("");
     setDateFilter("");
+    setStatusFilter("paid");
     setPage(1);
   }, []);
 
-  const hasActiveFilters = filterValue || dateFilter;
+  const hasActiveFilters = filterValue || dateFilter || statusFilter !== "paid";
 
   return (
     <>
@@ -284,7 +281,7 @@ export default function VenueTransaction() {
 <button
 type="button"
 onClick={() => router.push('/dashboard/venue')}
-className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm"
+className="flex h-10 w-10 items-center justify-center shrink-0 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm"
 >
 <Icon icon="ph:arrow-left-bold" />
 </button>
@@ -317,7 +314,7 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
         <Stack gap="xl">
           <Box mt={0}>
             {/* Filter row — satu baris, scroll-x di layar sempit */}
-            <div className="overflow-x-auto flex gap-2 items-center" style={{ marginBottom: 12 }}>
+            <Flex justify="space-between" align="center" wrap="wrap" gap="sm" style={{ marginBottom: 12 }}>
               <MantineSelect
                 value={rowsPerPage.toString()}
                 onChange={(val) => {
@@ -328,6 +325,7 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                 style={{ width: 70, flexShrink: 0 }}
                 size="sm"
               />
+              <Flex gap="sm" align="center" wrap="wrap" justify="flex-end">
               {/* Filter tanggal */}
               <MantineTextInput
                 type="date"
@@ -344,7 +342,11 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                 placeholder={t('venue.transaction.filterStatus')}
                 value={statusFilter}
                 onChange={(val) => { setStatusFilter(val || ""); setPage(1); }}
-                data={[t('venue.transaction.paid'), t('venue.transaction.pending'), t('venue.transaction.expired')]}
+                data={[
+                  { value: "paid", label: t('venue.transaction.paid') },
+                  { value: "pending", label: t('venue.transaction.pending') },
+                  { value: "expired", label: t('venue.transaction.expired') },
+                ]}
                 style={{ width: 150, flexShrink: 0 }}
                 size="sm"
                 clearable
@@ -372,7 +374,8 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
               >
                 {t('venueTrx.export')}
               </Button>
-            </div>
+              </Flex>
+            </Flex>
 
             {/* Info row */}
             <Flex align="center" gap="sm" mb="md">

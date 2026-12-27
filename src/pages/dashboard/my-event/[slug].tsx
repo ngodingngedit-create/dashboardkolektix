@@ -1574,7 +1574,7 @@ const MyEventDetail = () => {
                         <p className="text-primary">{t("event.total")}</p>
                         <p className="font-semibold">
                           Rp
-                          {((eventData?.total_price_sell || 0) - (eventData?.total_admin_fee || 0)).toLocaleString("id-ID")}
+                          {(eventData?.total_pendapatan || 0).toLocaleString("id-ID")}
                         </p>
                       </div>
                     </div>

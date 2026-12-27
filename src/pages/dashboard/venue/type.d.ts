@@ -37,6 +37,31 @@ interface VenueFacility {
     created_at: string;
 }
 
+export interface OperatingHour {
+    day_of_week: number;
+    open_time?: string | null;
+    close_time?: string | null;
+    is_closed?: boolean | number;
+}
+
+export interface VenueArea {
+    id?: number;
+    name: string;
+    capacity: number;
+    base_price: number;
+}
+
+export interface VenuePrice {
+    id?: number;
+    venue_area_index?: number | string;
+    venue_area_id?: number;
+    pricing_type?: string;
+    day_type?: string;
+    start_time?: string;
+    end_time?: string;
+    price: number;
+}
+
 interface BlockedDate {
     id?: number;
     venue_id?: number;
@@ -85,6 +110,7 @@ interface Venue {
     image: string;
     description: string;
     location: string;
+    location_name?: string;
     location_map: string;
     location_detail: string;
     opening_hour: string;
@@ -118,11 +144,25 @@ interface Venue {
         start_date: string;
         end_date: string;
     }[]
-    has_booking_venue?: any[];
+    has_booking_venue?: {
+        event_name?: string;
+        event_banner?: string;
+        start_date?: string;
+        end_date?: string;
+        payment_status?: string;
+        grandtotal?: number;
+        invoice_no?: string;
+    }[];
     facility?: string[];
     blocked_dates?: BlockedDate[];
     rules?: VenueRule[];
     faqs?: VenueFaq[];
+    operating_hours?: OperatingHour[];
+    schedule?: VenueSchedule;
+    areas?: VenueArea[];
+    prices?: VenuePrice[];
+    venue_areas?: VenueArea[];
+    venue_facilities?: VenueFacility[];
 }
 
 

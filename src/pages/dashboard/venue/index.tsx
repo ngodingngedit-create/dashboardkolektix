@@ -80,7 +80,7 @@ const MyVenue = () => {
 <button
 type="button"
 onClick={() => router.push('/dashboard')}
-className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm shrink-0"
+className="flex h-10 w-10 items-center justify-center rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm shrink-0"
 >
 <Icon icon="ph:arrow-left-bold" />
 </button>
@@ -167,10 +167,23 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                 <Flex justify="flex-end" gap={10} mt="sm">
                   <ActionIcon
                     variant="filled"
+                    color="gray"
+                    radius="md"
+                    component={Link}
+                    href={`/dashboard/venue/${e.id}`}
+                    title={t('common.detail')}
+                    aria-label={t('common.detail')}
+                  >
+                    <Icon icon="solar:eye-bold" />
+                  </ActionIcon>
+                  <ActionIcon
+                    variant="filled"
                     color="blue"
                     radius="md"
                     component={Link}
                     href={`/dashboard/venue/edit/${e.id}`}
+                    title={t('common.edit')}
+                    aria-label={t('common.edit')}
                   >
                     <Icon icon="solar:pen-bold" />
                   </ActionIcon>
@@ -178,6 +191,8 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                     variant="filled"
                     color="red"
                     radius="md"
+                    title={t('common.delete')}
+                    aria-label={t('common.delete')}
                     onClick={(evt) => {
                       evt.preventDefault();
                       handleDelete(e.id);

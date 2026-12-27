@@ -7,12 +7,13 @@ import {
   Text,
   Box,
   Badge,
-  Tooltip,
   Stack,
   Card as MantineCard,
   Button,
   Modal,
   Grid,
+  Divider,
+  Paper,
 } from "@mantine/core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -21,9 +22,7 @@ import {
   faStar,
   faTimes,
   faReceipt,
-  faEye,
-  faUndo,
-  faStore
+  faEye
 } from "@fortawesome/free-solid-svg-icons";
 import { Icon } from "@iconify/react/dist/iconify.js";
 import fetch from "@/utils/fetch";
@@ -65,6 +64,7 @@ export default function TalentaTransaction() {
   const [data, setData] = useState<DataResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [filterValue, setFilterValue] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -76,6 +76,21 @@ export default function TalentaTransaction() {
   const handleViewDetail = (item: DataResponse) => {
     setSelectedTransaction(item);
     setDetailModalOpened(true);
+  };
+
+  const STATUS_DOT_COLORS: Record<string, string> = {
+    paid: "#40c057",
+    pending: "#fab005",
+    expired: "#868e96",
+    refund: "#fd7e14",
+    failed: "#fa5252",
+  };
+
+  const openTalentaInvoice = (orderNo?: string) => {
+    if (!orderNo) return;
+    const isProd = typeof window !== "undefined" && window.location.hostname === "kolektix.com";
+    const baseUrl = isProd ? "https://kolektix.com" : "https://kolektix.my.id";
+    window.open(`${baseUrl}/talenta-invoice/${orderNo}`, "_blank");
   };
 
   const handleSort = (col: string) => {
@@ -147,16 +162,20 @@ export default function TalentaTransaction() {
     const statusId = item.transaction_status_id;
     const statusStr = (item.payment_status || "").toLowerCase();
 
-    if (statusId === 2 || statusStr.includes("paid") || statusStr.includes("success") || statusStr.includes("berhasil")) {
-      return { text: t('talentaTrx.status.success'), color: "green" };
+    // Refund dicek pertama: transaksi refund bisa saja masih berstatus paid.
+    // Pending (termasuk "unpaid") dicek sebelum paid.
+    if (statusId === 5 || statusStr.includes("refund")) {
+      return { text: t('talentaTrx.status.refund'), color: "orange", key: "refund" };
     } else if (statusId === 1 || statusStr.includes("pending") || statusStr.includes("menunggu") || statusStr.includes("unpaid")) {
-      return { text: t('talentaTrx.status.pending'), color: "yellow" };
+      return { text: t('talentaTrx.status.pending'), color: "yellow", key: "pending" };
+    } else if (statusId === 2 || statusStr.includes("paid") || statusStr.includes("success") || statusStr.includes("berhasil")) {
+      return { text: t('talentaTrx.status.paid'), color: "green", key: "paid" };
     } else if (statusId === 3 || statusStr.includes("gagal") || statusStr.includes("failed") || statusStr.includes("cancel")) {
-      return { text: t('talentaTrx.status.failed'), color: "red" };
+      return { text: t('talentaTrx.status.failed'), color: "red", key: "failed" };
     } else if (statusId === 4 || statusStr.includes("expired")) {
-      return { text: t('talentaTrx.status.expired'), color: "gray" };
+      return { text: t('talentaTrx.status.expired'), color: "gray", key: "expired" };
     }
-    return { text: item.payment_status || "-", color: "gray" };
+    return { text: item.payment_status || "-", color: "gray", key: "unknown" };
   };
 
   const filtered = useMemo(() => {
@@ -183,8 +202,12 @@ export default function TalentaTransaction() {
       });
     }
 
+    if (statusFilter) {
+      result = result.filter((item) => getStatusInfo(item).key === statusFilter);
+    }
+
     return result;
-  }, [data, filterValue, dateFilter]);
+  }, [data, filterValue, dateFilter, statusFilter]);
 
   const stats = useMemo(() => {
     const successfulTrans = data.filter(item => {
@@ -217,11 +240,12 @@ export default function TalentaTransaction() {
 
   const clearFilters = useCallback(() => {
     setFilterValue("");
+    setStatusFilter("");
     setDateFilter("");
     setPage(1);
   }, []);
 
-  const hasActiveFilters = filterValue || dateFilter;
+  const hasActiveFilters = filterValue || dateFilter || statusFilter;
 
   const handleExport = () => {
     try {
@@ -257,7 +281,7 @@ export default function TalentaTransaction() {
 <button
 type="button"
 onClick={() => router.push('/dashboard/talenta')}
-className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm"
+className="flex h-10 w-10 items-center justify-center shrink-0 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm"
 >
 <Icon icon="ph:arrow-left-bold" />
 </button>
@@ -289,62 +313,80 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
       <MantineCard p={25} m={15} withBorder radius="md">
         <Stack gap="xl">
           <Box mt={0}>
-            {/* Filter row — satu baris, scroll-x di layar sempit */}
-            <div className="overflow-x-auto flex gap-2 items-center mb-sm" style={{ marginBottom: 12 }}>
-              <MantineSelect
-                value={rowsPerPage.toString()}
-                onChange={(val) => {
-                  setRowsPerPage(Number(val));
-                  setPage(1);
-                }}
-                data={["10", "20", "50", "100"]}
-                style={{ width: 70, flexShrink: 0 }}
-                size="sm"
-              />
-              <MantineTextInput
-                type="date"
-                placeholder={t('talentaTrx.filterDate')}
-                value={dateFilter}
-                onChange={(e) => { setDateFilter(e.target.value); setPage(1); }}
-                size="sm"
-                style={{ width: 160, flexShrink: 0 }}
-                leftSection={<FontAwesomeIcon icon={faCalendarAlt} style={{ width: 14 }} />}
-              />
-              <MantineTextInput
-                placeholder={t('talentaTrx.searchPlaceholder')}
-                leftSection={<Icon icon="solar:magnifer-linear" width={18} />}
-                value={filterValue}
-                onChange={(e) => { setFilterValue(e.target.value); setPage(1); }}
-                style={{ width: 280, flexShrink: 0 }}
-                size="sm"
-              />
-              <Button
-                variant="filled"
-                color="green"
-                radius="md"
-                size="sm"
-                leftSection={<Icon icon="uiw:download" width={16} />}
-                onClick={handleExport}
-                disabled={filtered.length === 0}
-                className="shrink-0"
-              >
-                {t('talentaTrx.export')}
-              </Button>
-              <Tooltip label={t('talentaTrx.resetFilters')}>
-                <ActionIcon
-                  variant="filled"
-                  color="gray.1"
-                  size="40px"
-                  radius="xl"
-                  onClick={clearFilters}
-                  styles={{
-                    root: { color: '#495057', flexShrink: 0 }
+            {/* Filter row — kiri: rowsPerPage; kanan: tanggal, status, search, export */}
+            <Flex justify="space-between" align="center" wrap="wrap" gap="sm" style={{ marginBottom: 12 }}>
+              <Flex gap="sm" align="center" wrap="wrap">
+                <MantineSelect
+                  value={rowsPerPage.toString()}
+                  onChange={(val) => {
+                    setRowsPerPage(Number(val));
+                    setPage(1);
                   }}
+                  data={["10", "20", "50", "100"]}
+                  style={{ width: 70, flexShrink: 0 }}
+                  size="sm"
+                />
+              </Flex>
+              <Flex gap="sm" align="center" wrap="wrap" justify="flex-end">
+                <MantineTextInput
+                  type="date"
+                  placeholder={t('talentaTrx.filterDate')}
+                  value={dateFilter}
+                  onChange={(e) => { setDateFilter(e.target.value); setPage(1); }}
+                  size="sm"
+                  style={{ width: 160, flexShrink: 0 }}
+                  leftSection={<FontAwesomeIcon icon={faCalendarAlt} style={{ width: 14 }} />}
+                />
+                <MantineSelect
+                  placeholder={t('talentaTrx.filterStatus')}
+                  value={statusFilter || null}
+                  onChange={(val) => { setStatusFilter(val || ""); setPage(1); }}
+                  data={[
+                    { value: "paid", label: t('talentaTrx.status.paid') },
+                    { value: "pending", label: t('talentaTrx.status.pending') },
+                    { value: "expired", label: t('talentaTrx.status.expired') },
+                    { value: "refund", label: t('talentaTrx.status.refund') },
+                  ]}
+                  renderOption={({ option }: any) => (
+                    <Flex align="center" gap={8}>
+                      <span
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          backgroundColor: STATUS_DOT_COLORS[option.value] || "#868e96",
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span>{option.label}</span>
+                    </Flex>
+                  )}
+                  style={{ width: 160, flexShrink: 0 }}
+                  size="sm"
+                  clearable
+                />
+                <MantineTextInput
+                  placeholder={t('talentaTrx.searchPlaceholder')}
+                  leftSection={<Icon icon="solar:magnifer-linear" width={18} />}
+                  value={filterValue}
+                  onChange={(e) => { setFilterValue(e.target.value); setPage(1); }}
+                  style={{ width: 280, flexShrink: 0 }}
+                  size="sm"
+                />
+                <Button
+                  variant="filled"
+                  color="green"
+                  radius="md"
+                  size="sm"
+                  leftSection={<Icon icon="uiw:download" width={16} />}
+                  onClick={handleExport}
+                  disabled={filtered.length === 0}
+                  className="shrink-0"
                 >
-                  <FontAwesomeIcon icon={faUndo} style={{ width: 16 }} />
-                </ActionIcon>
-              </Tooltip>
-            </div>
+                  {t('talentaTrx.export')}
+                </Button>
+              </Flex>
+            </Flex>
 
             <Flex align="center" gap="sm" mb="md">
               <Text size="xs" c="gray">
@@ -368,7 +410,7 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
               >
                 <thead>
                   <tr style={{ borderBottom: "2px solid #e8e8e8", backgroundColor: "#f5f7fa" }}>
-                    <th style={{ padding: "10px 14px", textAlign: "center", fontSize: "12px", fontWeight: 700, color: "#777", width: 48 }}>#</th>
+                    <th style={{ padding: "10px 14px", textAlign: "center", fontSize: "12px", fontWeight: 700, color: "#777", width: 56 }}>No</th>
                     <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "12px", fontWeight: 700, color: "#777", cursor: "pointer" }} onClick={() => handleSort("order_no")}>{t('talentaTrx.table.invoice')} <SortIcon col="order_no" /></th>
                     <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "12px", fontWeight: 700, color: "#777", cursor: "pointer" }} onClick={() => handleSort("created_at")}>{t('talentaTrx.table.orderDate')} <SortIcon col="created_at" /></th>
                     <th style={{ padding: "10px 14px", textAlign: "left", fontSize: "12px", fontWeight: 700, color: "#777" }}>{t('talentaTrx.table.talent')}</th>
@@ -413,7 +455,20 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                           <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                             <Flex align="center" gap={6}>
                               <FontAwesomeIcon icon={faReceipt} style={{ width: 12, height: 12, color: "#868e96" }} />
-                              <Text size="sm" fw={600} c="blue">{item.order_no || "-"}</Text>
+                              <Text
+                                size="sm"
+                                fw={600}
+                                c="blue"
+                                style={{
+                                  fontFamily: "monospace",
+                                  letterSpacing: 0.5,
+                                  cursor: item.order_no ? "pointer" : "default",
+                                  textDecoration: item.order_no ? "underline" : "none",
+                                }}
+                                onClick={() => openTalentaInvoice(item.order_no)}
+                              >
+                                {item.order_no || "-"}
+                              </Text>
                             </Flex>
                           </td>
                           <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}><Text size="sm" fw={600}>{formatDate(item.created_at)}</Text></td>
@@ -466,41 +521,136 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
         }
       `}</style>
 
+      {/* Transaction Detail Modal */}
       <Modal opened={detailModalOpened} onClose={() => setDetailModalOpened(false)} title={<Text fw={700}>{t('talentaTrx.modal.title')}</Text>} size="lg" radius="md">
         {selectedTransaction && (
           <Stack gap="md">
             <Grid>
               <Grid.Col span={{ base: 12, sm: 6 }}>
-                <Text size="sm" c="dimmed">{t('talentaTrx.modal.orderNo')}</Text>
-                <Text fw={600}>{selectedTransaction.order_no || "-"}</Text>
+                <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t('talentaTrx.modal.orderNo')}</Text>
+                <Text
+                  fw={700}
+                  c="blue"
+                  style={{
+                    fontFamily: "monospace",
+                    letterSpacing: 0.5,
+                    cursor: selectedTransaction.order_no ? "pointer" : "default",
+                    textDecoration: selectedTransaction.order_no ? "underline" : "none",
+                  }}
+                  onClick={() => openTalentaInvoice(selectedTransaction.order_no)}
+                >
+                  {selectedTransaction.order_no || "-"}
+                </Text>
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6 }}>
-                <Text size="sm" c="dimmed">Status</Text>
-                <Badge color={getStatusInfo(selectedTransaction).color}>{getStatusInfo(selectedTransaction).text}</Badge>
+                <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t('common.status')}</Text>
+                <Badge color={getStatusInfo(selectedTransaction).color} variant="filled">
+                  {getStatusInfo(selectedTransaction).text}
+                </Badge>
               </Grid.Col>
+            </Grid>
+
+            <Divider />
+
+            <Grid>
               <Grid.Col span={{ base: 12, sm: 6 }}>
-                <Text size="sm" c="dimmed">{t('talentaTrx.modal.transactionDate')}</Text>
+                <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t('talentaTrx.modal.transactionDate')}</Text>
                 <Text fw={600}>{formatDate(selectedTransaction.created_at)}</Text>
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6 }}>
-                <Text size="sm" c="dimmed">{t('talentaTrx.table.talent')}</Text>
-                <Text fw={600}>{selectedTransaction.product_name || selectedTransaction.talenta?.name || "-"}</Text>
-              </Grid.Col>
-              <Grid.Col span={12}>
-                <Text size="sm" c="dimmed">{t('talentaTrx.modal.client')}</Text>
-                <Text fw={600}>{selectedTransaction.user?.name || "-"}</Text>
-                <Text size="sm">{selectedTransaction.user?.email || "-"}</Text>
-              </Grid.Col>
-              <Grid.Col span={12}>
-                <Flex justify="space-between" mt="md" style={{ borderTop: "1px dashed #e0e0e0", paddingTop: 10 }}>
-                  <Text fw={600}>{t('talentaTrx.table.totalPayment')}</Text>
-                  <Text fw={700} c="blue">Rp {Number(selectedTransaction.final_price || selectedTransaction.grandtotal || selectedTransaction.total_price || 0).toLocaleString('id-ID')}</Text>
-                </Flex>
+                <Text size="xs" c="dimmed" tt="uppercase" fw={700}>{t('talentaTrx.modal.paymentMethod')}</Text>
+                <Text fw={600}>
+                  {selectedTransaction.payment_method?.toLowerCase() === "xendit" ? "QRIS" : selectedTransaction.payment_method || "-"}
+                </Text>
               </Grid.Col>
             </Grid>
+
+            <Divider variant="dashed" />
+
+            <Box>
+              <Text size="xs" c="dimmed" tt="uppercase" fw={700} mb={4}>{t('talentaTrx.modal.talentInfo')}</Text>
+              <Paper withBorder p="sm" radius="md" bg="gray.0">
+                <Grid>
+                  <Grid.Col span={{ base: 12, sm: 6 }}>
+                    <Text size="xs" c="dimmed">{t('talentaTrx.table.talent')}</Text>
+                    <Text fw={600}>{selectedTransaction.product_name || selectedTransaction.talenta?.name || "-"}</Text>
+                  </Grid.Col>
+                </Grid>
+              </Paper>
+            </Box>
+
+            <Box>
+              <Text size="xs" c="dimmed" tt="uppercase" fw={700} mb={4}>{t('talentaTrx.modal.clientInfo')}</Text>
+              <Paper withBorder p="sm" radius="md" bg="gray.0">
+                <Grid>
+                  <Grid.Col span={{ base: 12, sm: 6 }}>
+                    <Text size="xs" c="dimmed">{t('talentaTrx.modal.client')}</Text>
+                    <Text fw={600}>{selectedTransaction.user?.name || "-"}</Text>
+                  </Grid.Col>
+                  <Grid.Col span={{ base: 12, sm: 6 }}>
+                    <Text size="xs" c="dimmed">{t('common.email')}</Text>
+                    <Text fw={600}>{selectedTransaction.user?.email || "-"}</Text>
+                  </Grid.Col>
+                </Grid>
+              </Paper>
+            </Box>
+
+            <Divider />
+
+            <Flex justify="space-between" align="center">
+              <Text fw={700}>{t('talentaTrx.table.totalPayment')}</Text>
+              <Text fw={800} size="xl" c="blue">
+                Rp {Number(selectedTransaction.final_price || selectedTransaction.grandtotal || selectedTransaction.total_price || 0).toLocaleString('id-ID')}
+              </Text>
+            </Flex>
           </Stack>
         )}
       </Modal>
+
+      {/* Separate Fixed Footer outside Modal */}
+      {detailModalOpened && selectedTransaction && (
+        <Box
+          style={{
+            position: "fixed",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            backgroundColor: "white",
+            padding: "16px clamp(16px, 4vw, 40px)",
+            borderTop: "1px solid #e9ecef",
+            boxShadow: "0 -4px 12px rgba(0,0,0,0.08)",
+            zIndex: 1000,
+            transition: "left 0.3s ease",
+          }}
+        >
+          <Flex justify="flex-end" gap="md" maw={1400} mx="auto" wrap="wrap">
+            <Button
+              variant="default"
+              size="md"
+              radius="md"
+              onClick={() => setDetailModalOpened(false)}
+              leftSection={<FontAwesomeIcon icon={faTimes} />}
+              w={{ base: "100%", sm: "auto" }}
+              style={{ minWidth: 120, border: "1px solid #d1d5db" }}
+            >
+              {t('common.close')}
+            </Button>
+            <Button
+              variant="filled"
+              color="blue"
+              size="md"
+              radius="md"
+              onClick={() => openTalentaInvoice(selectedTransaction.order_no)}
+              disabled={!selectedTransaction.order_no}
+              leftSection={<FontAwesomeIcon icon={faReceipt} />}
+              w={{ base: "100%", sm: "auto" }}
+              style={{ minWidth: 200 }}
+            >
+              {t('talentaTrx.modal.viewInvoice')}
+            </Button>
+          </Flex>
+        </Box>
+      )}
     </>
   );
 }

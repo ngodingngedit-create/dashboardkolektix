@@ -162,6 +162,8 @@ interface EventInvitationDetail {
   fullname: string;
   email: string;
   phone: string;
+  invitation_number?: string;
+  invitation_code?: string;
   seat_number?: string;
   session?: string;
   // tambahkan properti lain sesuai kebutuhan
@@ -391,9 +393,10 @@ const InvitationDetailModal = ({ invitation, isOpen, onClose }: { invitation: In
                                 striped
                                 highlightOnHover
                                 data={{
-                                  head: ["No", "Nama", "Email", "No. Telp", ...(hasSeatNumber ? ["No. Kursi"] : []), ...(hasSession ? ["Sesi"] : []), "E-ticket"],
+                                  head: ["No", "No. Invitation", "Nama", "Email", "No. Telp", ...(hasSeatNumber ? ["No. Kursi"] : []), ...(hasSession ? ["Sesi"] : []), "E-ticket"],
                                   body: data.event_invitation_detail.map((e, i) => [
                                     i + 1,
+                                    e.invitation_number || e.invitation_code || "-",
                                     e.fullname || "-",
                                     e.email || "-",
                                     e.phone || "-",

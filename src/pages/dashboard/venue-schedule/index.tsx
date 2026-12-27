@@ -203,13 +203,13 @@ const VenueSchedulePage = () => {
     return (
         <div className="min-h-screen bg-[#F8F9FA] pb-10">
             {/* Header Section */}
-            <div className="max-w-[1600px] mx-auto px-6 pt-10 pb-6 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+            <div className="max-w-[1600px] mx-auto px-6 pt-10 pb-6 flex flex-col md:flex-row md:flex-wrap justify-between items-start gap-4">
 <div className="flex flex-col gap-1">
 <div className="flex items-center gap-3">
 <button
 type="button"
 onClick={() => router.push('/dashboard/venue')}
-className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm"
+className="flex h-10 w-10 items-center justify-center shrink-0 rounded-full bg-white border border-primary-light-200 text-primary-base hover:bg-primary-light-100 transition-all shadow-sm"
 >
 <Icon icon="ph:arrow-left-bold" />
 </button>
@@ -219,12 +219,15 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
 </div>
 </div>
 
+                </div>
+                
+                <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                     {/* View Switcher Toggle */}
-                    <div className="flex bg-white border border-light-grey rounded-full p-1.5 shadow-sm w-fit mt-4">
-                        <Button 
-                            isIconOnly 
-                            radius="full" 
-                            size="md" 
+                    <div className="flex bg-white border border-light-grey rounded-full p-1.5 shadow-sm w-fit shrink-0">
+                        <Button
+                            isIconOnly
+                            radius="full"
+                            size="md"
                             variant={activeView === 'CALENDAR' ? 'solid' : 'light'}
                             color={activeView === 'CALENDAR' ? 'primary' : 'default'}
                             onClick={() => setActiveView('CALENDAR')}
@@ -232,10 +235,10 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                         >
                             <Icon icon="mdi:calendar-month" width={22} />
                         </Button>
-                        <Button 
-                            isIconOnly 
-                            radius="full" 
-                            size="md" 
+                        <Button
+                            isIconOnly
+                            radius="full"
+                            size="md"
                             variant={activeView === 'TASKS' ? 'solid' : 'light'}
                             color={activeView === 'TASKS' ? 'primary' : 'default'}
                             onClick={() => setActiveView('TASKS')}
@@ -244,9 +247,7 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                             <Icon icon="mdi:check-circle-outline" width={22} />
                         </Button>
                     </div>
-                </div>
-                
-                <div className="flex gap-3 w-full md:w-auto">
+                    <div className="flex-1 min-w-[200px] md:flex-none">
                     <Dropdown>
                         <DropdownTrigger>
                             <Button 
@@ -281,6 +282,7 @@ className="w-10 h-10 rounded-full bg-white border border-primary-light-200 text-
                             ))}
                         </DropdownMenu>
                     </Dropdown>
+                    </div>
                 </div>
             </div>
 

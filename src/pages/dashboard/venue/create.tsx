@@ -1,6 +1,7 @@
 ﻿import { Icon } from '@iconify/react/dist/iconify.js';
 import { ActionIcon, Button, Card, Checkbox, Divider, Flex, Grid, InputWrapper, LoadingOverlay, Modal, MultiSelect, NumberInput, Select, Space, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
+import { notifications } from '@mantine/notifications';
 import { VenueCapacity, VenueCategory, VenueFacility, VenueListResponse, VenueStoreRequest } from './type';
 import fetch from '@/utils/fetch';
 import useLoggedUser from '@/utils/useLoggedUser';
@@ -24,6 +25,10 @@ export default function Create({ }: Readonly<ComponentProps>) {
     const [newFacilityName, setNewFacilityName] = useState('');
     const [newFacilityDesc, setNewFacilityDesc] = useState('');
     const [addFacilityLoading, setAddFacilityLoading] = useState(false);
+    // Fasilitas baru hasil ketikan modal: ditahan lokal (id negatif sementara)
+    // dan baru dikirim ke endpoint fasilitas setelah venue tersimpan.
+    const [pendingFacilities, setPendingFacilities] = useState<{ facility_id: number; name: string; description: string }[]>([]);
+    const tempFacilityIdRef = useRef(0);
     const user = useLoggedUser();
     const router = useRouter();
     const { id: slug } = router.query;
@@ -137,6 +142,26 @@ export default function Create({ }: Readonly<ComponentProps>) {
         }
     }
 
+    // Sinkronisasi fasilitas baru ke venue yang sudah tersimpan.
+    // Endpoint venue-facility menerima { venue_id, facilities }: fasilitas
+    // existing sebagai id, fasilitas baru sebagai { name, description }.
+    const syncPendingFacilities = async (venueId: number, pending: { name: string; description: string }[], realIds: number[]): Promise<boolean> => {
+        if (pending.length === 0) return true;
+        let synced = false;
+        await fetch<any, any>({
+            url: 'venue-facility',
+            method: 'POST',
+            data: { venue_id: venueId, facilities: [...realIds, ...pending] },
+            headers: { 'Content-Type': 'application/json' },
+            success: () => { synced = true; },
+            error: (err: any) => {
+                notifications.show({ color: 'red', title: 'Gagal menyimpan fasilitas', message: err?.response?.data?.message || 'Fasilitas baru belum terhubung ke venue.' });
+            },
+            complete: () => {},
+        });
+        return synced;
+    };
+
     const submitData = async () => {
         const valid = form.validate();
         if (valid.hasErrors) {
@@ -170,6 +195,9 @@ export default function Create({ }: Readonly<ComponentProps>) {
 
         const payload: any = {
             ...form.values,
+            // Hanya id fasilitas existing yang dikirim ke store venue;
+            // fasilitas baru (id negatif) disinkronkan setelah venue tersimpan.
+            venue_facility_id: (form.values.venue_facility_id ?? []).filter((id: number) => id > 0),
             venue_capacity_id: 0,
             venue_schedule_id: 0,
             opening_hour: '2024-07-02T09:00:00',
@@ -201,7 +229,13 @@ export default function Create({ }: Readonly<ComponentProps>) {
                 'Content-Type': 'application/json'
             },
             before: () => {}, // Handled manually at the top of submitData
-            success: () => {
+            success: async (resData: any) => {
+                const newVenueId = Number(resData?.id ?? resData?.data?.id) || venue?.id || null;
+                const selectedPending = pendingFacilities.filter(p => (form.values.venue_facility_id ?? []).includes(p.facility_id));
+                if (newVenueId && selectedPending.length > 0) {
+                    const realIds = (form.values.venue_facility_id ?? []).filter((id: number) => id > 0);
+                    await syncPendingFacilities(newVenueId, selectedPending.map(p => ({ name: p.name, description: p.description })), realIds);
+                }
                 router.push('/dashboard/venue')
             },
             complete: () => setLoading.filter(e => e != 'submitdata'),
@@ -733,44 +767,49 @@ export default function Create({ }: Readonly<ComponentProps>) {
                             leftSection={<Icon icon="uiw:plus" />}
                             disabled={!newFacilityName.trim()}
                             onClick={async () => {
+                                const facilityName = newFacilityName.trim();
+                                const facilityDesc = newFacilityDesc.trim();
+                                if (!facilityName) return;
                                 setAddFacilityLoading(true);
-                                await fetch<any, VenueFacility>({
-                                    url: 'venue-facility',
-                                    method: 'POST',
-                                    data: { name: newFacilityName.trim(), description: newFacilityDesc.trim(), status: 'active' },
-                                    success: ({ data }) => {
-                                        if (data) {
-                                            // Handle case where POST returns standard 'id' and 'name' instead of 'facility_id' and 'facility_name'
-                                            const resData = data as any;
-                                            const newFacilityData: any = {
-                                                ...resData,
-                                                facility_id: resData.facility_id || resData.id,
-                                                facility_name: resData.facility_name || resData.name,
-                                                facility_description: resData.facility_description || resData.description,
-                                            };
-
-                                            setFacility(prev => {
-                                                const updated = [...(prev ?? []), newFacilityData as VenueFacility];
-                                                // Deduplicate by facility_id
-                                                const seen = new Set<number>();
-                                                return updated.filter(f => {
-                                                    const f_id = f.facility_id || f.id;
-                                                    if (seen.has(f_id)) return false;
-                                                    seen.add(f_id);
-                                                    return true;
-                                                });
-                                            });
-                                            // Auto-select new facility
-                                            form.setValues({
-                                                venue_facility_id: [...(form.values.venue_facility_id ?? []), newFacilityData.facility_id || newFacilityData.id]
-                                            });
+                                try {
+                                    // Nama sudah ada di master: cukup pilih yang existing.
+                                    const existing = (facility ?? []).find(f => f.facility_name?.trim().toLowerCase() === facilityName.toLowerCase());
+                                    if (existing) {
+                                        form.setValues({
+                                            venue_facility_id: Array.from(new Set([...(form.values.venue_facility_id ?? []), existing.facility_id])),
+                                        });
+                                    } else {
+                                        // Fasilitas baru ditambahkan lokal dulu. Endpoint fasilitas
+                                        // mensyaratkan venue_id, jadi sinkronisasi attach hanya
+                                        // dilakukan setelah venue tersimpan (mode edit: langsung;
+                                        // mode create: setelah POST venue berhasil).
+                                        tempFacilityIdRef.current -= 1;
+                                        const tempId = tempFacilityIdRef.current;
+                                        const newFacilityData: any = {
+                                            facility_id: tempId,
+                                            facility_name: facilityName,
+                                            facility_description: facilityDesc,
+                                        };
+                                        setFacility(prev => [...(prev ?? []), newFacilityData as VenueFacility]);
+                                        const nextPending = [...pendingFacilities, { facility_id: tempId, name: facilityName, description: facilityDesc }];
+                                        setPendingFacilities(nextPending);
+                                        const nextSelection = [...(form.values.venue_facility_id ?? []), tempId];
+                                        form.setValues({ venue_facility_id: nextSelection });
+                                        if (venue?.id) {
+                                            const realIds = nextSelection.filter(id => id > 0);
+                                            const synced = await syncPendingFacilities(venue.id, nextPending.map(p => ({ name: p.name, description: p.description })), realIds);
+                                            if (synced) {
+                                                setPendingFacilities([]);
+                                                await getData();
+                                            }
                                         }
-                                        closeAddFacility();
-                                        setNewFacilityName('');
-                                        setNewFacilityDesc('');
-                                    },
-                                    complete: () => setAddFacilityLoading(false),
-                                });
+                                    }
+                                } finally {
+                                    setAddFacilityLoading(false);
+                                    closeAddFacility();
+                                    setNewFacilityName('');
+                                    setNewFacilityDesc('');
+                                }
                             }}
                         >
                             {t('venue.saveFacility')}

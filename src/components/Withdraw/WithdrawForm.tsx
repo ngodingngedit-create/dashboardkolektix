@@ -88,13 +88,22 @@ const WithdrawForm = ({ onSuccess, stickyFooter = false, onEventBalanceChange }:
 
   const availableBalance = saldoData?.total_saldo || 0;
   const isEventSelected = withdrawType === "event" && Boolean(selectedItemId);
+  const isMerchandiseSelected = withdrawType === "merchandise";
   // Event terpilih: maks strict dari penjualan event itu sendiri (total_pendapatan - total_voucher,
-  // mengikuti saldo event di my-event/[slug]). Saat loading/gagal, maks = 0 (tidak fallback ke saldo global).
-  const effectiveMax = isEventSelected ? eventBalance ?? 0 : availableBalance;
+  // mengikuti saldo event di my-event/[slug]). Merchandise: maks strict saldo merchandise
+  // (total_order_product). Saat loading/gagal, maks = 0 (tidak fallback ke saldo global).
+  const effectiveMax = isEventSelected
+    ? eventBalance ?? 0
+    : isMerchandiseSelected
+      ? saldoData?.total_order_product || 0
+      : availableBalance;
 
   // Item terpilih untuk preview: nama dari label dropdown (event/merchandise/venue).
+  // Merchandise tidak memilih produk, jadi filternya langsung aktif berdasarkan jenisnya.
   const selectedFilter: SelectedWithdrawItem | null = useMemo(() => {
-    if (!withdrawType || !selectedItemId) return null;
+    if (!withdrawType) return null;
+    if (withdrawType === "merchandise") return { type: withdrawType, name: null };
+    if (!selectedItemId) return null;
     const item = withdrawItems.find((e) => String(e.value) === String(selectedItemId));
     const label = item?.label ? String(item.label) : null;
     return {
@@ -198,10 +207,10 @@ const WithdrawForm = ({ onSuccess, stickyFooter = false, onEventBalanceChange }:
         (e) => e.slug ?? e.slug_url
       );
     } else if (withdrawType === "merchandise") {
-      finish(
-        () => Get(`creator-data/product`, {}),
-        (e) => e.product_name || e.name
-      );
+      // Merchandise tidak memilih produk: tidak ada fetch daftar produk.
+      setItemsLoading(false);
+      setWithdrawItems([]);
+      setEventSlugs({});
     } else if (withdrawType === "venue") {
       finish(
         () => Get(`creator-data/venue`, {}),
@@ -277,7 +286,7 @@ const WithdrawForm = ({ onSuccess, stickyFooter = false, onEventBalanceChange }:
       notifications.show({ color: "red", message: "Pilih jenis withdraw terlebih dahulu" });
       return;
     }
-    if (!selectedItemId) {
+    if (!selectedItemId && withdrawType !== "merchandise") {
       notifications.show({ color: "red", message: `Pilih ${itemSelectLabel.toLowerCase()} terlebih dahulu` });
       return;
     }
@@ -381,7 +390,7 @@ const WithdrawForm = ({ onSuccess, stickyFooter = false, onEventBalanceChange }:
           loading={loading.includes("submit")}
           disabled={
             !withdrawType ||
-            !selectedItemId ||
+            (!selectedItemId && withdrawType !== "merchandise") ||
             !Boolean(Number(amount)) ||
             !Boolean(selectedBank) ||
             Number(amount) > effectiveMax ||
@@ -428,7 +437,7 @@ const WithdrawForm = ({ onSuccess, stickyFooter = false, onEventBalanceChange }:
                 />
               </div>
 
-              {withdrawType && (
+              {withdrawType && withdrawType !== "merchandise" && (
                 <div>
                   <Text fw={600} size="sm" c="gray">
                     {itemSelectLabel}
