@@ -11,7 +11,7 @@ import paperplane from '../../../assets/icon/paperplane.png';
 import { InboxListProps } from '@/utils/globalInterface';
 import useLoggedUser from '@/utils/useLoggedUser';
 import { toast } from 'react-toastify';
-import { Box, Card, Skeleton, Text, TextInput, Image as ImageM } from '@mantine/core';
+import { Avatar, Box, Card, Skeleton, Text, TextInput } from '@mantine/core';
 import { Icon } from '@iconify/react/dist/iconify.js';
 import echo from '@/utils/socket';
 
@@ -79,12 +79,13 @@ const ChatList = ({
     >
       <div className='flex gap-3 items-center min-w-0 flex-grow'>
         <div className="relative shrink-0">
-          <ImageM 
-            src={image ?? '/images/layanan-pelanggan.png'} 
-            className="rounded-full border border-gray-100 shadow-sm" 
-            w={44} 
-            h={44} 
-            radius={999}
+          <Avatar
+            src={image || undefined}
+            size={44}
+            radius="xl"
+            color="gray"
+            variant="light"
+            className="shrink-0 border border-gray-100 shadow-sm"
           />
           {isActive && (
              <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 border-2 border-white rounded-full"></div>
@@ -226,7 +227,10 @@ const Chat = () => {
     }
   }, [chat, selected]);
 
-  const currentInbox = chat.find(e => e.from.id == selected);
+  const currentInbox = chat.find(e => e.from.id == selected || e.to.id == selected);
+  const currentPartner = currentInbox
+    ? (currentInbox.from.id === users?.id ? currentInbox.to : currentInbox.from)
+    : undefined;
 
   return (
     user &&
@@ -327,12 +331,13 @@ const Chat = () => {
                 >
                   <Icon icon="solar:arrow-left-linear" width={22} className="text-gray-500" />
                 </button>
-                <ImageM 
-                  src={currentInbox?.from.has_creator?.image_url ?? '/images/layanan-pelanggan.png'} 
-                  className="rounded-full border border-gray-100 shadow-sm" 
-                  w={42} 
-                  h={42} 
-                  radius={999}
+                <Avatar
+                  src={currentPartner?.has_creator?.image_url || undefined}
+                  size={42}
+                  radius="xl"
+                  color="gray"
+                  variant="light"
+                  className="shrink-0 border border-gray-100 shadow-sm"
                 />
                 <div className="flex-grow min-w-0">
                   <Text fw={700} className="truncate line-clamp-1">{messagerName}</Text>

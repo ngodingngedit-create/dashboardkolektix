@@ -201,7 +201,7 @@ interface InvitationDetail {
   image_url?: string;
 }
 
-const InvitationDetailModal = ({ invitation, isOpen, onClose }: { invitation: InvitationDetail | null; isOpen: boolean; onClose: () => void }) => {
+const InvitationDetailModal = ({ invitation, isOpen, onClose, hideExport }: { invitation: InvitationDetail | null; isOpen: boolean; onClose: () => void; hideExport?: boolean }) => {
   const [loading, setLoading] = useListState<string>();
   const [category, setCategory] = useState<CategoryResponse[]>();
   const [data, setData] = useState<EventInvitationResponse | null>(null);
@@ -446,7 +446,8 @@ const InvitationDetailModal = ({ invitation, isOpen, onClose }: { invitation: In
 
             <ModalFooter>
               <Flex gap={10}>
-                {data && data.event_invitation_detail && data.event_invitation_detail.length > 0 && (
+                {/* TODO: tampilkan lagi saat endpoint invitations/export/{id} sudah benar */}
+                {!hideExport && data && data.event_invitation_detail && data.event_invitation_detail.length > 0 && (
                   <ButtonM component={Link} href={`${config["wsUrl"]}invitations/export/${invitation?.id}`} target="_blank" rightSection={<Icon icon="mdi:download" />}>
                     Export Data
                   </ButtonM>

@@ -37,14 +37,17 @@ interface SiteSettingsData {
   dashboard_logo: string | null;
   dashboard_icon: string | null;
   login_logo: string | null;
-  is_active: boolean | number;
+  is_active: boolean | number | string;
 }
 
 export default function AdminSiteSettingsPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [settingId, setSettingId] = useState<number>(1);
+  // Tanpa id hasil GET yang sukses, form tidak boleh disimpan (cegah timpa record default)
+  const [settingId, setSettingId] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Text inputs
   const [slug, setSlug] = useState("");
@@ -101,13 +104,22 @@ export default function AdminSiteSettingsPage() {
     }
   };
 
-  const fetchSettings = async () => {
+  const fetchSettings = async (): Promise<boolean> => {
     setLoading(true);
     try {
       const res: any = await Get("site-settings/active", {});
-      const data: SiteSettingsData = res?.data || res;
-      if (data) {
-        if (data.id) setSettingId(data.id);
+      // Toleransi bentuk respons: flat, { data: [...] }, [...], atau { data: {...} }
+      let data: SiteSettingsData | undefined = res?.data || res;
+      if (Array.isArray(data)) {
+        data = data[0];
+      } else if (Array.isArray((data as any)?.data)) {
+        data = (data as any).data[0];
+      } else if (data && typeof (data as any).data === "object" && (data as any).data !== null && data.id == null) {
+        data = (data as any).data;
+      }
+
+      if (data && data.id != null) {
+        setSettingId(data.id);
         setSlug(data.slug || "");
         setSiteName(data.site_name || "");
         setWebsiteTitle(data.website_title || "");
@@ -117,7 +129,12 @@ export default function AdminSiteSettingsPage() {
         setWebsiteEmail(data.website_email || "");
         setWebsitePhone(data.website_phone || "");
         setDashboardTitle(data.dashboard_title || "");
-        setIsActive(data.is_active ? "1" : "0");
+        // API bisa mengirim 0/1, boolean, atau string "0"/"1" — string "0" adalah truthy, jangan pakai ternary boolean biasa
+        setIsActive(
+          data.is_active === true || data.is_active == 1 || (data.is_active as unknown) === "1"
+            ? "1"
+            : "0"
+        );
 
         setWebsiteLogo(data.website_logo || null);
         setDashboardLogo(data.dashboard_logo || null);
@@ -125,14 +142,23 @@ export default function AdminSiteSettingsPage() {
         setLoginLogo(data.login_logo || null);
         setFavicon(data.favicon || null);
         setOgImage(data.og_image || null);
+
+        setFieldErrors({});
+        setLoaded(true);
+        return true;
       }
+
+      setLoaded(false);
+      return false;
     } catch (error) {
       console.error(error);
+      setLoaded(false);
       notifications.show({
         title: "Error",
         message: "Gagal mengambil data site settings",
         color: "red",
       });
+      return false;
     } finally {
       setLoading(false);
     }
@@ -144,7 +170,17 @@ export default function AdminSiteSettingsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Gate: jangan pernah menyimpan dari form kosong/hasil GET yang gagal
+    if (!loaded || settingId == null) {
+      notifications.show({
+        title: "Gagal",
+        message: "Data site settings belum berhasil dimuat. Muat ulang halaman lalu coba lagi.",
+        color: "red",
+      });
+      return;
+    }
     setSubmitting(true);
+    setFieldErrors({});
 
     const payload = {
       slug,
@@ -167,18 +203,38 @@ export default function AdminSiteSettingsPage() {
 
     try {
       await Put(`admin-data/site-settings/${settingId}`, payload);
-      notifications.show({
-        title: "Sukses",
-        message: "Site settings berhasil diperbarui",
-        color: "green",
-      });
-      fetchSettings();
+      const refetched = await fetchSettings();
+      if (refetched) {
+        notifications.show({
+          title: "Sukses",
+          message: "Site settings berhasil diperbarui",
+          color: "green",
+        });
+      } else {
+        notifications.show({
+          title: "Tersimpan Sebagian",
+          message:
+            "Perubahan berhasil disimpan, tetapi gagal memuat ulang data. Muat ulang halaman untuk memastikan perubahan.",
+          color: "yellow",
+        });
+      }
     } catch (error: any) {
       console.error(error);
+      // Petakan error validasi 422 per field bila backend mengirimkannya
+      const errors = error?.response?.data?.errors;
+      if (errors && typeof errors === "object") {
+        const mapped: Record<string, string> = {};
+        Object.entries(errors).forEach(([field, messages]) => {
+          const first = Array.isArray(messages) ? messages[0] : messages;
+          if (first) mapped[field] = String(first);
+        });
+        setFieldErrors(mapped);
+      }
       notifications.show({
         title: "Gagal",
         message:
-          error?.response?.data?.message || "Gagal memperbarui site settings",
+          error?.response?.data?.message ||
+          (errors ? "Periksa kembali field yang ditandai" : "Gagal memperbarui site settings"),
         color: "red",
       });
     } finally {
@@ -291,6 +347,10 @@ export default function AdminSiteSettingsPage() {
         <Box pos="relative">
           <LoadingOverlay visible={loading} zIndex={1000} overlayProps={{ radius: "sm", blur: 2 }} />
 
+          <fieldset
+            disabled={loading || submitting || !loaded}
+            style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+          >
           <Stack gap="lg">
             {/* General Info */}
             <Card withBorder radius="md" p="lg" className="shadow-sm">
@@ -301,6 +361,7 @@ export default function AdminSiteSettingsPage() {
                 <TextInput
                   label="Site Name"
                   required
+                  error={fieldErrors.site_name}
                   placeholder="Kolektix"
                   value={siteName}
                   onChange={(e) => setSiteName(e.target.value)}
@@ -308,18 +369,21 @@ export default function AdminSiteSettingsPage() {
                 <TextInput
                   label="Slug"
                   required
+                  error={fieldErrors.slug}
                   placeholder="kolektix"
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
                 />
                 <TextInput
                   label="Dashboard Title"
+                  error={fieldErrors.dashboard_title}
                   placeholder="Kolektix Dashboard"
                   value={dashboardTitle}
                   onChange={(e) => setDashboardTitle(e.target.value)}
                 />
                 <Select
                   label="Status Situs"
+                  error={fieldErrors.is_active}
                   data={[
                     { value: "1", label: "Aktif" },
                     { value: "0", label: "Nonaktif" },
@@ -338,12 +402,14 @@ export default function AdminSiteSettingsPage() {
               <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
                 <TextInput
                   label="Website Title"
+                  error={fieldErrors.website_title}
                   placeholder="Kolektix Ticketing"
                   value={websiteTitle}
                   onChange={(e) => setWebsiteTitle(e.target.value)}
                 />
                 <TextInput
                   label="Website Metaname"
+                  error={fieldErrors.website_metaname}
                   placeholder="Kolektix - Platform Tiket Online"
                   value={websiteMetaname}
                   onChange={(e) => setWebsiteMetaname(e.target.value)}
@@ -352,6 +418,7 @@ export default function AdminSiteSettingsPage() {
               <Box mt="md">
                 <Textarea
                   label="Website Description"
+                  error={fieldErrors.website_description}
                   minRows={3}
                   placeholder="Deskripsi website..."
                   value={websiteDescription}
@@ -361,6 +428,7 @@ export default function AdminSiteSettingsPage() {
               <Box mt="md">
                 <TextInput
                   label="Website Keywords"
+                  error={fieldErrors.website_keywords}
                   placeholder="tiket event, tiket konser, kolektix"
                   value={websiteKeywords}
                   onChange={(e) => setWebsiteKeywords(e.target.value)}
@@ -377,12 +445,14 @@ export default function AdminSiteSettingsPage() {
                 <TextInput
                   label="Website Email"
                   type="email"
+                  error={fieldErrors.website_email}
                   placeholder="admin@kolektix.com"
                   value={websiteEmail}
                   onChange={(e) => setWebsiteEmail(e.target.value)}
                 />
                 <TextInput
                   label="Website Phone"
+                  error={fieldErrors.website_phone}
                   placeholder="081234567890"
                   value={websitePhone}
                   onChange={(e) => setWebsitePhone(e.target.value)}
@@ -442,6 +512,7 @@ export default function AdminSiteSettingsPage() {
               </SimpleGrid>
             </Card>
           </Stack>
+          </fieldset>
         </Box>
       </form>
 
@@ -458,6 +529,7 @@ export default function AdminSiteSettingsPage() {
               size="md"
               radius="md"
               color="blue"
+              disabled={loading || submitting || !loaded || settingId == null}
               loading={submitting}
               leftSection={<Icon icon="ph:floppy-disk-bold" className="text-xl" />}
             >

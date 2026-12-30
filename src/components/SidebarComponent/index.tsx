@@ -1574,7 +1574,7 @@
 
 // export default SidebarComponent;
 
-import React, { ReactNode, useEffect, useState, useMemo, createContext, useContext } from "react";
+import React, { ReactNode, useCallback, useEffect, useRef, useState, useMemo, createContext, useContext } from "react";
 import Link from "next/link";
 import Logo from "../../assets/images/logo-creator-white.png";
 import LogoSquare from "../../assets/images/logosquare.png";
@@ -2322,9 +2322,23 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
   const outsideClickMenu = useClickOutside(() => {
     setShowUserMenu(false);
   });
-  // Auto-close sidebar on route change (mobile + desktop safety net)
+  const prevPathnameRef = useRef(router.pathname);
+  // Auto-close sidebar on route change (mobile + desktop safety net).
+  // Pengecualian desktop: navigasi turun ke halaman anak di branch yang sama
+  // (mis. /dashboard/my-event -> /dashboard/my-event/{slug}) tidak menutup sidebar,
+  // submenu aktifnya tetap stay. Klik item sidebar sendiri tetap menutup via handleItemClick.
   useEffect(() => {
-    setCollapse(false);
+    const prevPathname = prevPathnameRef.current;
+    const currentPathname = router.pathname;
+    const isSameBranchDescent =
+      !!prevPathname &&
+      currentPathname !== prevPathname &&
+      currentPathname.startsWith(`${prevPathname}/`);
+    if (!(isSameBranchDescent && window.innerWidth >= 768)) {
+      setCollapse(false);
+    }
+    prevPathnameRef.current = currentPathname;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- trigger tetap router.route; pathname dibaca sebagai nilai saat effect jalan
   }, [router.route]);
   useEffect(() => {
     const userDataCookie = Cookies.get("user_data");
@@ -2503,10 +2517,111 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
   };
 
   // Menu Withdraw ikut aktif di halaman form turunannya (/dashboard/withdraw/form).
-  const isMenuActive = (link?: string) =>
-    !!link &&
-    (router.pathname === link ||
-      (link === "/dashboard/withdraw" && router.pathname.startsWith("/dashboard/withdraw/")));
+  // Item juga aktif di halaman detail dinamis anaknya (mis. link /dashboard/my-event
+  // tetap aktif di route /dashboard/my-event/[slug]) — pola route dicek agar tidak
+  // ikut aktif di halaman sibling statis (/dashboard/my-event/checkin bukan anak [slug]).
+  const isMenuActive = useCallback(
+    (link?: string) =>
+      !!link &&
+      (router.pathname === link ||
+        (link === "/dashboard/withdraw" && router.pathname.startsWith("/dashboard/withdraw/")) ||
+        router.route.startsWith(`${link}/[`)),
+    [router.pathname, router.route]
+  );
+
+  // Cabang menu sedang aktif? (dipakai untuk highlight parent + stack submenu saat sidebar tertutup)
+  const hasActiveDescendant = (item: SidebarData[number]): boolean =>
+    isMenuActive(item.link) || !!item.submenu?.some((sub) => hasActiveDescendant(sub));
+
+  // Filter submenu level 2 — logika yang sama persis dengan render expanded existing
+  const isSubmenuItemVisible = (subEl: SidebarData[number]) => {
+    if (subEl.role !== role) return false;
+    // Aditif: Staff Checkin / Kasir hanya lihat anak yang diizinkan (gabungan bila dua role).
+    if (isStaffCheckinUser(users) || isKasirUser(users)) return getAllowedStaffLinks(users).includes(subEl.link ?? "");
+    if (role === "Creator" && subEl.moduleId) {
+      return users?.permissions?.some((p) => p.module_id === subEl.moduleId);
+    }
+    return true;
+  };
+
+  const renderCollapsedIcon = (item: SidebarData[number], depth = 0) => (
+    <div className={`${depth > 0 ? "w-4 h-4" : "w-5 h-5"} flex justify-center items-center shrink-0`}>
+      {item.iconify ? (
+        <Icon icon={item.iconify ?? ""} className={depth > 0 ? "h-4 w-4" : "h-5 w-5"} />
+      ) : item.icon ? (
+        <FontAwesomeIcon icon={item.icon} className={depth > 0 ? "w-4 h-4" : "w-5 h-5"} />
+      ) : (
+        <span className="w-1.5 h-1.5 rounded-full bg-current" />
+      )}
+    </div>
+  );
+
+  // Stack ikon submenu di bawah ikon parent saat sidebar tertutup (rail 65px, desktop saja).
+  // Item yang sudah terfilter dari caller; anak level berikutnya difilter role seperti render expanded.
+  const renderCollapsedStack = (items: SidebarData, depth: number): ReactNode => (
+    <ul className={`list-none ${depth === 1 ? "ml-2 pl-2 border-l border-white/10" : depth > 1 ? "ml-1 pl-1 border-l border-white/10" : ""}`}>
+      {items.map((item, i) => {
+        const isActive = isMenuActive(item.link);
+        const isAncestor = hasActiveDescendant(item);
+        const rowClassName = `flex items-center justify-center py-2.5 ${depth > 0 ? "px-1" : "px-2"} rounded-md transition-colors ${isActive ? "bg-[#1b3a6a] text-white" : isAncestor ? "text-white bg-white/10" : "text-primary-light-200 hover:bg-[#1b3a6a] hover:text-white"}`;
+        return (
+          <li key={`${item.link ?? item.name}-${i}`} className="list-none">
+            <Tooltip label={translateMenuLabel(item.name, t)} position="right" bg="white" c="gray.8" className="shadow-lg">
+              {item.link ? (
+                <Link href={item.link} onClick={handleItemClick} aria-label={translateMenuLabel(item.name, t)} className={rowClassName}>
+                  {renderCollapsedIcon(item, depth)}
+                </Link>
+              ) : (
+                <div
+                  role="button"
+                  aria-label={translateMenuLabel(item.name, t)}
+                  onClick={() => {
+                    toggleSubmenu(item.id);
+                    setCollapse(true);
+                  }}
+                  className={`cursor-pointer ${rowClassName}`}
+                >
+                  {renderCollapsedIcon(item, depth)}
+                </div>
+              )}
+            </Tooltip>
+            {item.submenu &&
+              isAncestor &&
+              renderCollapsedStack(
+                item.submenu.filter((ss) => ss.role === role),
+                depth + 1
+              )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  // Sinkronkan cabang submenu aktif setiap ganti halaman (termasuk landing langsung
+  // di halaman /{slug}): ancestor item aktif dibuka. Merge saja, tidak menutup yang lain.
+  useEffect(() => {
+    const ancestorIds: number[] = [];
+    const walk = (items: SidebarData, trail: number[]): boolean => {
+      for (const item of items) {
+        if (isMenuActive(item.link)) {
+          ancestorIds.push(...trail);
+          return true;
+        }
+        if (item.submenu && walk(item.submenu, [...trail, item.id])) return true;
+      }
+      return false;
+    };
+    walk(filteredSidebarData, []);
+    if (ancestorIds.length > 0) {
+      setOpenMenu((prev) => {
+        const next = { ...prev };
+        ancestorIds.forEach((id) => {
+          next[id] = true;
+        });
+        return next;
+      });
+    }
+  }, [isMenuActive, filteredSidebarData]);
 
   return (
     <SidebarContext.Provider value={{ collapse }}>
@@ -2534,11 +2649,11 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
                         fixed md:relative shrink-0
                         flex flex-col
                         bg-primary-darker duration-300 left-0 h-[100vh]
-                        ${collapse ? "overflow-y-auto" : "overflow-y-hidden"} scrollbar-gutter transition-all ease-in-out delay-150 z-[1100]
-                        ${collapse ? "w-[280px]" : "w-0 md:w-[65px]"}
+                        overflow-y-auto transition-all ease-in-out delay-150 z-[1100]
+                        ${collapse ? "w-[280px] scrollbar-gutter" : "w-0 md:w-[65px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"}
                     `}
           >
-            <ul className={`w-full flex-grow overflow-x-hidden ${collapse ? "overflow-y-auto" : "overflow-y-hidden"}`}>
+            <ul className={`w-full flex-grow overflow-x-hidden overflow-y-auto ${!collapse ? "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" : ""}`}>
               <li className={`relative ${collapse ? "px-5 py-4" : "px-3 py-3"} bg-[#031f4d]`}>
                 <Link href="/dashboard" className="flex items-center justify-center">
                   {collapse ? (
@@ -2609,7 +2724,7 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
               <>
                 {filteredSidebarData.map((el) => (
                   <Tooltip label={translateMenuLabel(el.name, t)} position="right" bg="white" c="gray.8" className={`shadow-lg ${collapse ? "!opacity-0" : ""}`} key={el.id}>
-                    <li key={el.id} className={`${isMenuActive(el.link) ? "bg-[#1b3a6a] border-l-3 border-white text-white" : "pl-[3px]  text-primary-light-200"} list-none transition-transform-colors`}>
+                    <li key={el.id} className={`${hasActiveDescendant(el) ? "bg-[#1b3a6a] border-l-3 border-white text-white" : "pl-[3px]  text-primary-light-200"} list-none transition-transform-colors`}>
                       {el.link ? (
                         <Link href={el.link} className="" onClick={handleItemClick}>
                           <div className="flex px-5 items-center hover:bg-[#1b3a6a] py-3">
@@ -2643,15 +2758,7 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
                       {el.submenu && (
                         <ul className={`${openMenu[el.id] && visible ? "max-h-[1000px] mb-3" : "max-h-0"} ml-[10px] transition-all duration-300 ease-in-out overflow-hidden`}>
                           {el.submenu
-                            .filter((subEl) => {
-                              if (subEl.role !== role) return false;
-                              // Aditif: Staff Checkin / Kasir hanya lihat anak yang diizinkan (gabungan bila dua role).
-                              if (isStaffCheckinUser(users) || isKasirUser(users)) return getAllowedStaffLinks(users).includes(subEl.link ?? "");
-                              if (role === "Creator" && subEl.moduleId) {
-                                return users?.permissions?.some((p) => p.module_id === subEl.moduleId);
-                              }
-                              return true;
-                            })
+                            .filter(isSubmenuItemVisible)
                             .map((subEl, i) => (
                               <li
                                 key={i}
@@ -2668,31 +2775,33 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
                                       }}
                                       className="cursor-pointer flex px-5 items-center justify-between"
                                     >
-                                      <div className="flex items-center">
-                                        <div className="w-5 h-5 flex justify-center items-center">
+                                      <div className="flex items-center min-w-0">
+                                        <div className="w-5 h-5 flex justify-center items-center shrink-0">
                                           {subEl.iconify ? <Icon icon={subEl.iconify ?? ""} className={`h-5 w-5 text-white`} /> : subEl.icon && <FontAwesomeIcon icon={subEl.icon} className="w-5 h-5" />}
                                         </div>
-                                        {visible && <p className={`text-sm ml-3 ${collapse ? "opacity-100 delay-200" : "opacity-0 delay-75"} transition-opacity`}>{translateMenuLabel(subEl.name, t)}</p>}
+                                        {visible && <p className={`text-sm ml-3 min-w-0 truncate ${collapse ? "opacity-100 delay-200" : "opacity-0 delay-75"} transition-opacity`}>{translateMenuLabel(subEl.name, t)}</p>}
                                       </div>
                                       {visible && (
                                         <FontAwesomeIcon
                                           icon={faChevronLeft}
-                                          className={`${openMenu[subEl.id] ? "-rotate-90" : ""} transition-transform text-white text-[10px]`}
+                                          className={`${openMenu[subEl.id] ? "-rotate-90" : ""} transition-transform text-white text-[10px] shrink-0 ml-2`}
                                         />
                                       )}
                                     </div>
-                                    <ul className={`${openMenu[subEl.id] && visible ? "max-h-[500px] mt-2 mb-2" : "max-h-0"} ml-[30px] pl-5 border-l border-white/10 transition-all duration-300 ease-in-out overflow-hidden`}>
+                                    <ul className={`${openMenu[subEl.id] && visible ? "max-h-[500px] mt-2 mb-2" : "max-h-0"} ml-3 pl-3 border-l border-white/10 transition-all duration-300 ease-in-out overflow-hidden`}>
                                       {subEl.submenu
                                         .filter((ss) => ss.role === role)
                                         .map((ss, j) => (
-                                          <li key={j} className={`list-none py-2 ${router.pathname === ss.link ? "text-white" : "text-primary-light-200 hover:text-white"}`}>
+                                          <li key={j} className={`list-none py-2 ${isMenuActive(ss.link) ? "text-white" : "text-primary-light-200 hover:text-white"}`}>
                                             <Link href={ss.link ?? "#"} onClick={handleItemClick}>
-                                              <div className="flex items-center gap-3">
-                                                <div className="w-4 h-4 flex justify-center items-center opacity-80">
-                                                  {ss.iconify ? <Icon icon={ss.iconify} className="h-4 w-4" /> : ss.icon && <FontAwesomeIcon icon={ss.icon} className="w-4 h-4" />}
+                                              <Tooltip label={translateMenuLabel(ss.name, t)} position="right" bg="white" c="gray.8" className="shadow-lg">
+                                                <div className="flex items-center gap-2 pr-3 min-w-0">
+                                                  <div className="w-4 h-4 flex justify-center items-center opacity-80 shrink-0">
+                                                    {ss.iconify ? <Icon icon={ss.iconify} className="h-4 w-4" /> : ss.icon && <FontAwesomeIcon icon={ss.icon} className="w-4 h-4" />}
+                                                  </div>
+                                                  {visible && <p className="text-[13px] font-medium min-w-0 truncate">{translateMenuLabel(ss.name, t)}</p>}
                                                 </div>
-                                                {visible && <p className="text-[13px] font-medium">{translateMenuLabel(ss.name, t)}</p>}
-                                              </div>
+                                              </Tooltip>
                                             </Link>
                                           </li>
                                         ))}
@@ -2711,6 +2820,12 @@ const SidebarComponent = ({ children }: { children: ReactNode }) => {
                               </li>
                             ))}
                         </ul>
+                      )}
+                      {/* Sidebar tertutup: submenu dari cabang aktif tetap terlihat sebagai stack ikon di bawah parent */}
+                      {!collapse && !visible && el.submenu && hasActiveDescendant(el) && (
+                        <div className="hidden md:block px-2 pb-2">
+                          {renderCollapsedStack(el.submenu.filter(isSubmenuItemVisible), 0)}
+                        </div>
                       )}
                     </li>
                   </Tooltip>

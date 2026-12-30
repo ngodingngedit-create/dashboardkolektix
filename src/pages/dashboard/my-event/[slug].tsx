@@ -1472,6 +1472,7 @@ const MyEventDetail = () => {
                           <Table aria-label="Event Invitation Table" bottomContent={<Pagination className="items-center" page={page} total={eventPages} onChange={setPage} />}>
                             <TableHeader>
                               <TableColumn className="font-bold text-md">{t("event.noLabel")}</TableColumn>
+                              <TableColumn className="font-bold text-md">{t("event.invitationNumber")}</TableColumn>
                               <TableColumn className="font-bold text-md">{t("event.invitationTitle")}</TableColumn>
                               <TableColumn className="font-bold text-md">{t("event.colType")}</TableColumn>
                               <TableColumn className="font-bold text-md">{t("event.colQty")}</TableColumn>
@@ -1486,6 +1487,14 @@ const MyEventDetail = () => {
                                 return (
                                   <TableRow key={item?.id}>
                                     <TableCell className="border-b-1 border-light-grey">{(page - 1) * rowsPerPage + filteredEventItems.indexOf(item) + 1}</TableCell>
+                                    <TableCell className="border-b-1 border-light-grey">
+                                      {(() => {
+                                        const numbers = item?.event_invitation_detail
+                                          ?.map((d: any) => d.invitation_number || d.invitation_code)
+                                          ?.filter(Boolean);
+                                        return numbers && numbers.length > 0 ? numbers.join(", ") : "-";
+                                      })()}
+                                    </TableCell>
                                     <TableCell className="border-b-1 border-light-grey">{item?.invitation_title}</TableCell>
                                     <TableCell className="border-b-1 border-light-grey">{invitationCategory?.find((e) => e.id == item?.invitation_cat_id)?.name ?? "-"}</TableCell>
                                     <TableCell className="border-b-1 border-light-grey">{item?.total_qty}</TableCell>
@@ -1624,7 +1633,7 @@ const MyEventDetail = () => {
         }}
         eventSlug={params.slug}
       />
-      <InvitationDetailModal invitation={selectedInvitation} isOpen={isInvitationModalOpen} onClose={closeInvitationModal} />
+      <InvitationDetailModal invitation={selectedInvitation} isOpen={isInvitationModalOpen} onClose={closeInvitationModal} hideExport />
       <Context.Provider value={{ seatmapData: seatmap, setSeatmapData: setSeatmap, ticket, eventData: data, seatmapOpen, setSeatmapOpen, setTicket }}>
         <ModalCreateTicket isOpen={addTicket} setIsOpen={showAddTicket} ticket={ticket} setTicket={setTicket} data={editTicketData} setIdx={setIdxTicket} idx={idxTicket} eventId={data.id} endDate={data.end_date} isAdmin={false} sessions={(data as any)?.sessions ?? []} onCreateSession={handleCreateSessionFromTicket} />
         <ModalEditTicket isOpen={isEditTicketModalOpen} setIsOpen={setIsEditTicketModalOpen} ticket={ticket} setTicket={setTicket} data={editTicketData} setIdx={setIdxTicket} idx={idxTicket} eventId={data.id} endDate={data.end_date} isAdmin={false} sessions={(data as any)?.sessions ?? []} onCreateSession={handleCreateSessionFromTicket} />

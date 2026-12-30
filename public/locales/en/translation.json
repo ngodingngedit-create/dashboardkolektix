@@ -322,6 +322,7 @@
   "event.addInvitation": "Add New Invitation",
   "event.sendInvitation": "Send Invitation",
   "event.invitationTitle": "Invitation Title",
+  "event.invitationNumber": "Invitation Number",
   "event.seatNumber": "Seat Number",
   "event.session": "Session",
   "event.sales": "Sales",
