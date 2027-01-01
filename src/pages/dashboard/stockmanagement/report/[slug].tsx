@@ -283,13 +283,6 @@ const StockReportDetail = () => {
               </AspectRatio>
 
               <Stack gap={0} flex={1}>
-                <Text size="xs" c="gray" mb={2}>
-                  {data?.created_at
-                    ? t("merchDetail.createdOn", {
-                        date: moment(data.created_at).format("DD MMMM YYYY"),
-                      })
-                    : "-"}
-                </Text>
                 <Flex gap={10} align="center">
                   <button
                     type="button"
@@ -303,6 +296,13 @@ const StockReportDetail = () => {
                     {data?.product_name || "-"}
                   </Title>
                 </Flex>
+                <Text size="xs" c="gray" mt={4}>
+                  {data?.created_at
+                    ? t("merchDetail.createdOn", {
+                        date: moment(data.created_at).format("DD MMMM YYYY"),
+                      })
+                    : "-"}
+                </Text>
                 <Flex gap={8} align="center" mt={4}>
                   <Text fw={600} size="md">
                     {formatRupiah(productPrice)}
